@@ -1,0 +1,121 @@
+/* Radar workspace layout and responsive behavior */
+:root {
+  --sidebar-width: clamp(320px, 29vw, 440px);
+  --header-height: 60px;
+  --stats-bar-height: 44px;
+}
+
+body {
+  min-height: 100dvh;
+}
+
+.top-header {
+  gap: 12px;
+  padding-inline: clamp(10px, 1.4vw, 20px);
+}
+
+.header-left-group,
+.header-status-group {
+  min-width: 0;
+}
+
+.header-status-group {
+  gap: 8px;
+}
+
+.stats-strip {
+  min-height: var(--stats-bar-height);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.stats-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.news-ticker-pill {
+  min-width: 180px;
+  flex: 1 1 220px;
+}
+
+.main-viewport {
+  min-height: 0;
+}
+
+.sidebar-hud {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sidebar-header {
+  flex-shrink: 0;
+}
+
+.flights-list-section {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1180px) {
+  .top-header {
+    height: auto;
+    min-height: var(--header-height);
+    flex-wrap: wrap;
+    padding-block: 8px;
+  }
+
+  .header-status-group {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding: 2px 0;
+  }
+
+  .flight-mode-selector {
+    margin-inline: auto 0;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --header-height: 52px;
+    --stats-bar-height: 40px;
+  }
+
+  .top-header {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+
+  .header-left-group {
+    flex: 1 1 auto;
+  }
+
+  .header-status-group {
+    flex: 0 0 auto;
+    max-width: 100%;
+    margin-left: 0;
+  }
+
+  .stats-strip {
+    gap: 10px;
+    padding-inline: 10px;
+  }
+
+  .news-ticker-pill {
+    min-width: 160px;
+    flex: 0 0 58vw;
+  }
+}

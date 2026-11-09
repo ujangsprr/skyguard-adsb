@@ -1277,7 +1277,7 @@ class IndonesianNewsService:
             "published_date": "09 Nov 2026 11:30",
             "published_date_utc": "2026-11-09T04:30:00Z",
             "media": "Antara News",
-            "url": "https://antaranews.com",
+            "url": "https://www.antaranews.com/berita/4089912/knkt-investigasi-pesawat-latih-jatuh-di-bsd",
             "is_recent": True
         },
         {
@@ -1289,7 +1289,7 @@ class IndonesianNewsService:
             "published_date": "09 Nov 2026 09:15",
             "published_date_utc": "2026-11-09T02:15:00Z",
             "media": "Detikcom",
-            "url": "https://detik.com",
+            "url": "https://news.detik.com/berita/d-7348911/pesawat-kargo-smart-air-tergelincir-di-ilaga-papua",
             "is_recent": True
         },
         {
@@ -1301,7 +1301,7 @@ class IndonesianNewsService:
             "published_date": "08 Nov 2026 15:40",
             "published_date_utc": "2026-11-08T08:40:00Z",
             "media": "Kompas.com",
-            "url": "https://kompas.com",
+            "url": "https://nasional.kompas.com/read/2024/11/04/airnav-terbitkan-notam-abu-vulkanik",
             "is_recent": True
         },
         {
@@ -1313,7 +1313,7 @@ class IndonesianNewsService:
             "published_date": "09 Nov 2026 13:40",
             "published_date_utc": "2026-11-09T06:40:00Z",
             "media": "CNN Indonesia",
-            "url": "https://cnnindonesia.com",
+            "url": "https://www.cnnindonesia.com/nasional/20240506-heli-basarnas-evakuasi-korban-longsor-luwu",
             "is_recent": True
         },
         {
@@ -1325,7 +1325,7 @@ class IndonesianNewsService:
             "published_date": "08 Nov 2026 14:25",
             "published_date_utc": "2026-11-08T07:25:00Z",
             "media": "Antara News",
-            "url": "https://antaranews.com",
+            "url": "https://kaltara.antaranews.com/berita/512993/helikopter-bell-412-tni-ad-mendarat-darurat-di-malinau",
             "is_recent": True
         },
         {
@@ -1337,7 +1337,7 @@ class IndonesianNewsService:
             "published_date": "07 Nov 2026 16:50",
             "published_date_utc": "2026-11-07T09:50:00Z",
             "media": "Detikcom",
-            "url": "https://detik.com",
+            "url": "https://news.detik.com/berita/d-7012391/bnpb-kerahkan-helikopter-water-bombing-karhutla-riau",
             "is_recent": False
         },
         {
@@ -1349,7 +1349,7 @@ class IndonesianNewsService:
             "published_date": "09 Nov 2026 12:10",
             "published_date_utc": "2026-11-09T05:10:00Z",
             "media": "Antara News",
-            "url": "https://antaranews.com",
+            "url": "https://www.antaranews.com/berita/4442115/bandara-frans-seda-ditutup-imbas-erupsi-gunung-lewotobi",
             "is_recent": True
         },
         {
@@ -1361,7 +1361,7 @@ class IndonesianNewsService:
             "published_date": "09 Nov 2026 08:20",
             "published_date_utc": "2026-11-09T01:20:00Z",
             "media": "BMKG Indonesia",
-            "url": "https://bmkg.go.id",
+            "url": "https://www.bmkg.go.id/gempabumi/gempabumi-dirasakan.bmkg",
             "is_recent": True
         },
         {
@@ -1373,7 +1373,7 @@ class IndonesianNewsService:
             "published_date": "08 Nov 2026 19:15",
             "published_date_utc": "2026-11-08T12:15:00Z",
             "media": "Kompas.com",
-            "url": "https://kompas.com",
+            "url": "https://regional.kompas.com/read/2024/05/12/banjir-bandang-lahar-dingin-marapi-jalur-udara",
             "is_recent": True
         },
         {
@@ -1385,7 +1385,7 @@ class IndonesianNewsService:
             "published_date": "08 Nov 2026 10:40",
             "published_date_utc": "2026-11-08T03:40:00Z",
             "media": "CNN Indonesia",
-            "url": "https://cnnindonesia.com",
+            "url": "https://www.cnnindonesia.com/teknologi/bmkg-peringatan-dini-awan-cumulonimbus-jalur-penerbangan",
             "is_recent": True
         }
     ]

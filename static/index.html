@@ -21,6 +21,8 @@
 
   <!-- SkyGuard Styles -->
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/news.css">
 
   <!-- Color Scheme Meta & FOUC Prevention Script -->
   <meta name="color-scheme" content="light dark">
@@ -576,6 +578,12 @@
         <button class="btn-modal-close" id="btnCloseNewsDetailModal">✕</button>
       </div>
       <h3 class="news-modal-title" id="modalArticleTitle">Judul Berita</h3>
+      <div class="news-modal-source-bar" id="modalArticleSourceBar" style="display:none;">
+        <span class="source-bar-label">🔗 Link Utama Berita:</span>
+        <a href="#" target="_blank" rel="noopener noreferrer" class="source-bar-link" id="modalArticleDirectLink">
+          https://... ↗
+        </a>
+      </div>
       <div class="news-modal-body">
         <p class="news-modal-summary" id="modalArticleSummary"></p>
         <div class="news-modal-content" id="modalArticleContent"></div>
@@ -626,6 +634,7 @@
 
   <!-- SkyGuard Core Logic -->
   <script src="js/icons.js"></script>
+  <script src="js/news-events.js"></script>
   <script src="js/app.js"></script>
 </body>
 
