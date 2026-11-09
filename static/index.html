@@ -101,6 +101,11 @@
           <span id="firStatusText">FIR: ON</span>
         </button>
 
+        <button class="btn-header btn-news-alert" id="btnOpenNews" title="Berita Kecelakaan Pesawat, Helikopter & Bencana Alam Indonesia">
+          <span class="news-btn-pulse" aria-hidden="true"></span>
+          <span>🚨 Berita</span>
+        </button>
+
         <button class="btn-header" id="btnAudioToggle" title="Toggle Telemetry Audio">
           <span id="audioStatusText">Audio</span>
         </button>
@@ -222,6 +227,17 @@
       <div class="stat-content">
         <span class="stat-label">Nations</span>
         <span class="stat-val green" id="statNations">0</span>
+      </div>
+    </div>
+
+    <!-- Indonesian Aviation & Disaster News Ticker Pill -->
+    <div class="news-ticker-pill" id="newsTickerPill" title="Klik untuk membuka Siaran Berita Indonesia (Kecelakaan Udara & Bencana)">
+      <div class="news-ticker-badge">
+        <span class="news-ticker-dot"></span>
+        <span>BERITA ID</span>
+      </div>
+      <div class="news-ticker-marquee">
+        <span id="newsTickerHeadline">Memantau radar & siaran berita kecelakaan pesawat, helikopter, dan bencana di Indonesia...</span>
       </div>
     </div>
 
@@ -478,6 +494,131 @@
       </table>
     </div>
   </section>
+
+  <!-- ================= News Drawer: Indonesian Aviation & Disaster Feed ================= -->
+  <section class="news-drawer" id="newsDrawer" aria-label="Siaran Berita Kecelakaan Pesawat, Helikopter & Bencana Indonesia">
+    <div class="news-drawer-header">
+      <div class="news-drawer-title-group">
+        <div class="news-title-badge">
+          <span class="news-pulse-live"></span>
+          <span>INDONESIAN NEWS FEED</span>
+        </div>
+        <h2 class="news-drawer-heading">Kecelakaan Pesawat, Helikopter & Bencana Alam</h2>
+        <span class="news-source-status" id="newsSourceStatus">Memuat...</span>
+      </div>
+      <div class="news-drawer-actions">
+        <button class="btn-news-action" id="btnNewsConfig" title="Konfigurasi RapidAPI Key">
+          <span>⚙️</span>
+          <span>API Key</span>
+        </button>
+        <button class="btn-news-action" id="btnNewsRefresh" title="Segarkan Data Berita">
+          <span>🔄</span>
+          <span>Segarkan</span>
+        </button>
+        <button class="btn-news-action btn-close-red" id="btnCloseNewsDrawer" title="Tutup Menu Berita">
+          ✕ Tutup
+        </button>
+      </div>
+    </div>
+
+    <!-- Filter & Search Toolbar -->
+    <div class="news-toolbar">
+      <div class="news-category-pills" id="newsCategoryPills">
+        <button class="news-cat-btn active" data-category="all">
+          <span>🌐</span> Semua Berita
+        </button>
+        <button class="news-cat-btn" data-category="plane">
+          <span>✈️</span> Kecelakaan Pesawat
+        </button>
+        <button class="news-cat-btn" data-category="helo">
+          <span>🚁</span> Helikopter
+        </button>
+        <button class="news-cat-btn" data-category="disaster">
+          <span>🌋</span> Bencana Alam
+        </button>
+      </div>
+
+      <div class="news-search-box">
+        <span class="news-search-icon">🔍</span>
+        <input type="text" id="newsSearchInput" placeholder="Cari insiden, pesawat, helikopter, lokasi, gempa..." />
+        <button id="btnClearNewsSearch" class="btn-clear-search" style="display:none;" title="Hapus pencarian">✕</button>
+      </div>
+    </div>
+
+    <!-- News Cards Container -->
+    <div class="news-cards-container" id="newsCardsContainer">
+      <!-- Populated dynamically via JS -->
+      <div class="news-loading-state" id="newsLoadingState">
+        <div class="news-spinner"></div>
+        <span>Memuat siaran berita terkini Indonesia...</span>
+      </div>
+    </div>
+
+    <!-- News Drawer Footer / Pagination -->
+    <div class="news-drawer-footer">
+      <div class="news-page-info" id="newsPageInfo">Menampilkan 0 berita</div>
+      <div class="news-pagination-controls" id="newsPaginationControls">
+        <button class="btn-news-page" id="btnNewsPrevPage" disabled>← Sebelumnya</button>
+        <span class="news-page-num" id="newsCurrentPageNum">Hal 1 / 1</span>
+        <button class="btn-news-page" id="btnNewsNextPage" disabled>Selanjutnya →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- News Article Detail Modal -->
+  <div class="news-modal-backdrop" id="newsDetailBackdrop" style="display:none;">
+    <div class="news-modal-card" id="newsDetailModal">
+      <div class="news-modal-header">
+        <div class="news-modal-meta">
+          <span class="news-modal-media" id="modalArticleMedia">Media</span>
+          <span class="news-modal-date" id="modalArticleDate">Waktu Publikasi</span>
+        </div>
+        <button class="btn-modal-close" id="btnCloseNewsDetailModal">✕</button>
+      </div>
+      <h3 class="news-modal-title" id="modalArticleTitle">Judul Berita</h3>
+      <div class="news-modal-body">
+        <p class="news-modal-summary" id="modalArticleSummary"></p>
+        <div class="news-modal-content" id="modalArticleContent"></div>
+      </div>
+      <div class="news-modal-footer">
+        <a href="#" target="_blank" rel="noopener noreferrer" class="btn-news-external" id="modalArticleExternalLink">
+          Buka di Sumber Asli ↗
+        </a>
+        <button class="btn-news-action" id="btnCloseNewsDetailModal2">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RapidAPI Key Configuration Modal -->
+  <div class="news-modal-backdrop" id="newsConfigBackdrop" style="display:none;">
+    <div class="news-modal-card config-card" id="newsConfigModal">
+      <div class="news-modal-header">
+        <div class="news-modal-meta">
+          <span class="news-modal-media">RAPIDAPI CONFIGURATION</span>
+        </div>
+        <button class="btn-modal-close" id="btnCloseNewsConfigModal">✕</button>
+      </div>
+      <h3 class="news-modal-title">Konfigurasi Indonesian News API</h3>
+      <p class="news-config-desc">
+        Hubungkan ke layanan <strong>Indonesian Online News API</strong> melalui RapidAPI
+        (<code>indonesian-news3.p.rapidapi.com</code>) untuk mendapatkan update siaran pers berita terkini seputar penerbangan dan bencana di Indonesia.
+      </p>
+
+      <div class="news-config-form">
+        <label for="inputRapidApiKey" class="config-label">RapidAPI Key (<code>x-rapidapi-key</code>):</label>
+        <div class="config-input-group">
+          <input type="password" id="inputRapidApiKey" placeholder="Masukkan RapidAPI Key Anda..." autocomplete="off" />
+          <button type="button" class="btn-toggle-vis" id="btnToggleKeyVis" title="Lihat / Sembunyikan Key">👁️</button>
+        </div>
+        <p class="config-status-msg" id="configStatusMsg"></p>
+      </div>
+
+      <div class="news-modal-footer">
+        <button class="btn-news-save" id="btnSaveRapidApiKey">Simpan Key</button>
+        <button class="btn-news-action" id="btnCancelRapidApiKey">Batal</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Leaflet Library -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
