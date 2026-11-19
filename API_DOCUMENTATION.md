@@ -24,9 +24,11 @@ SkyGuard Sentinel menyediakan REST API real-time berlatensi rendah untuk pemanta
 Saat ini endpoint publik tidak memerlukan API Key jika diakses melalui jaringan lokal atau gateway server:
 * **Autentikasi:** Bebas (No Auth required).
 * **Centralized 1-Pintu Ingestor & Dynamic Schedule:**
-  - **Jam Sibuk Operasional (08:00 - 16:30 WIB):** Update ultra real-time **setiap 10 detik** (~3.060 requests / 8,5 jam).
-  - **Di Luar Jam Operasional (16:30 - 08:00 WIB):** Update standby **setiap 70 detik** (~797 requests / 15,5 jam).
-  - **Total Harian:** ~3.857 requests/hari (dijamin aman di bawah batas kuota 4.000 requests/hari OpenSky).
+  - **Siklus Reset Kuota:** Mengikuti jadwal server OpenSky Network pada pukul **00:00:00 UTC** (pukul **07:00:00 WIB Pagi**).
+  - **Jam Sibuk Operasional (07:00 - 18:00 WIB):** Update real-time **setiap 15 detik** (~2.640 requests / 11 jam).
+  - **Di Luar Jam Operasional / Malam (18:00 - 07:00 WIB):** Update hemat **setiap 48 detik** (~975 requests / 13 jam).
+  - **Total Harian:** ~3.615 requests/hari (menyisakan buffer cadangan ~385 requests untuk route query & manual scan agar aman dari HTTP 429).
+  - **Adaptive Quota Protection:** Sistem otomatis memperlambat frekuensi jika sisa kredit kritis (`<= 600` credits: 30s; `<= 250` credits: 90s; `<= 80` credits: 180s).
   - Semua client web membaca instan dari RAM server tanpa memotong kuota.
 * **Metode HTTP:** `GET` (query data) dan `POST` (force scan/refresh).
 
@@ -308,6 +310,51 @@ Mengelola daftar pantau khusus (*watchlist*) dan catatan intelijen target terten
 curl -X POST "http://localhost:8080/api/custom-aircraft" \
   -H "Content-Type: application/json" \
   -d '{"icao24": "7500DA", "priority": "high", "tag": "SURVEILLANCE", "notes": "Target pemantauan rutin perbatasan"}'
+```
+
+---
+
+### 3.14 `GET /api/news`
+Mengambil feed siaran berita khusus Indonesia seputar kecelakaan pesawat, helikopter, dan bencana alam via Indonesian Online News API (RapidAPI) dengan fallback cerdas.
+
+#### Query Parameters:
+| Parameter | Tipe | Contoh | Deskripsi |
+| :--- | :--- | :--- | :--- |
+| `category` | String | `all`, `plane`, `helo`, `disaster` | Kategori insiden (default: `all`) |
+| `query` | String | `Lion Air`, `Semeru`, `Cessna` | Pencarian kata kunci bebas |
+| `page` | Integer | `1` | Nomor halaman |
+| `per_page` | Integer | `10` | Jumlah artikel per halaman (max: 50) |
+
+#### Contoh Request:
+```bash
+curl -s "http://localhost:8080/api/news?category=plane&per_page=5"
+```
+
+---
+
+### 3.15 `GET /api/news/detail`
+Mengambil konten lengkap artikel berita berdasarkan ID.
+
+#### Query Parameters:
+| Parameter | Tipe | Contoh | Deskripsi |
+| :--- | :--- | :--- | :--- |
+| `id` | String | `sg-art-01` | ID artikel berita |
+
+#### Contoh Request:
+```bash
+curl -s "http://localhost:8080/api/news/detail?id=sg-art-01"
+```
+
+---
+
+### 3.16 `GET /api/news/config` & `POST /api/news/config`
+Memeriksa status dan menyimpan konfigurasi `x-rapidapi-key` ke `credentials.json` secara aman.
+
+#### Contoh Simpan Key (POST):
+```bash
+curl -X POST "http://localhost:8080/api/news/config" \
+  -H "Content-Type: application/json" \
+  -d '{"apiKey": "YOUR_RAPIDAPI_KEY_HERE"}'
 ```
 
 ---
