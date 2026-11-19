@@ -39,27 +39,84 @@ FIR_GEOJSON_FILE = os.path.join(BASE_DIR, "fir_indonesia.geojson")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
 PORT = 8080
+# OpenSky Daily Quota & Rate Limit Budgeting Engine
+# Quota Limit: 4,000 credits/day (OAuth2 Registered API Client)
+# Daily Reset Time: 00:00:00 UTC = 07:00:00 WIB (Pagi)
+# Cycle: 24 Hours from 07:00 WIB to 07:00 WIB next day
 DAILY_QUOTA_LIMIT = 4000
+SAFETY_BUFFER = 385  # Reserved headroom for route lookups, manual scans & network retries
 
-# WIB Operational Schedule (UTC+7)
-# 08:00 - 16:30 WIB: Ultra Real-Time (10s) -> 3,060 req / 8.5 jam
-# 16:30 - 08:00 WIB: Standby Mode (70s) -> 797 req / 15.5 jam
-# Total: ~3,857 req/hari (Strictly safe below 4,000 quota)
 WIB_TZ = datetime.timezone(datetime.timedelta(hours=7))
-PEAK_START_MINUTE = 8 * 60        # 08:00 WIB (480)
-PEAK_END_MINUTE = 16 * 60 + 30    # 16:30 WIB (990)
-PEAK_INTERVAL_SECONDS = 10        # 10 detik di jam operasional
-OFFPEAK_INTERVAL_SECONDS = 70     # 70 detik di luar jam operasional
+
+# Operational Windows (Aligned with 07:00 WIB / 00:00 UTC Daily Reset):
+# Peak (Siang): 07:00 - 18:00 WIB (11 Jam = 39,600 detik)
+#   Interval: 15 detik -> 39,600 / 15 = 2,640 request
+# Standby (Malam): 18:00 - 07:00 WIB (13 Jam = 46,800 detik)
+#   Interval: 48 detik -> 46,800 / 48 = 975 request
+# Total Poller Requests = 2,640 + 975 = 3,615 request/hari
+# Sisa Kuota Cadangan = 4,000 - 3,615 = 385 credits (Aman 100% dari HTTP 429!)
+PEAK_START_MINUTE = 7 * 60        # 07:00 WIB (Reset Quota)
+PEAK_END_MINUTE = 18 * 60         # 18:00 WIB
+PEAK_INTERVAL_SECONDS = 15        # 15 detik di jam operasional sibuk
+OFFPEAK_INTERVAL_SECONDS = 48     # 48 detik di malam hari
 CACHE_TTL_SECONDS = PEAK_INTERVAL_SECONDS
 
-def get_current_poll_schedule():
-    """Calculate active poll interval and schedule mode according to WIB hours."""
-    now_wib = datetime.datetime.now(WIB_TZ)
-    cur_minute = now_wib.hour * 60 + now_wib.minute
-    is_peak = (PEAK_START_MINUTE <= cur_minute < PEAK_END_MINUTE)
-    interval = PEAK_INTERVAL_SECONDS if is_peak else OFFPEAK_INTERVAL_SECONDS
-    mode = "PEAK_WIB" if is_peak else "OFFPEAK_WIB"
-    return interval, mode, now_wib.strftime("%H:%M:%S WIB")
+def get_current_poll_schedule(remaining_credits=None):
+    """
+    Calculate active poll interval, schedule mode, and exact UTC/WIB reset countdown.
+    Cycle: Resets daily at 00:00:00 UTC = 07:00:00 WIB.
+    """
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
+    now_wib = now_utc.astimezone(WIB_TZ)
+
+    # Next reset occurs at the upcoming 00:00:00 UTC (07:00:00 WIB)
+    today_midnight_utc = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+    next_reset_utc = today_midnight_utc + datetime.timedelta(days=1)
+    next_reset_wib = next_reset_utc.astimezone(WIB_TZ)
+    secs_until_reset = max(0, int((next_reset_utc - now_utc).total_seconds()))
+
+    h_rem = secs_until_reset // 3600
+    m_rem = (secs_until_reset % 3600) // 60
+    s_rem = secs_until_reset % 60
+    reset_countdown_str = f"{h_rem:02d}j {m_rem:02d}m {s_rem:02d}s"
+
+    cur_minute_wib = now_wib.hour * 60 + now_wib.minute
+    is_peak = (PEAK_START_MINUTE <= cur_minute_wib < PEAK_END_MINUTE)
+
+    # Base interval based on time of day
+    if is_peak:
+        interval = PEAK_INTERVAL_SECONDS
+        mode = "PEAK_WIB"
+    else:
+        interval = OFFPEAK_INTERVAL_SECONDS
+        mode = "STANDBY_WIB"
+
+    # Dynamic Adaptive Pacing: Protect quota if remaining credits drop faster
+    if remaining_credits is not None:
+        if remaining_credits <= 80:
+            interval = 180  # Emergency mode: 3 menit
+            mode = "EMERGENCY_PRESERVE"
+        elif remaining_credits <= 250:
+            interval = 90   # High alert: 1.5 menit
+            mode = "QUOTA_SAVING"
+        elif remaining_credits <= 600 and is_peak:
+            interval = 30   # Conservative peak: 30 detik
+            mode = "PEAK_CONSERVATIVE"
+
+    timing_info = {
+        "interval_s": interval,
+        "schedule_mode": mode,
+        "wib_time": now_wib.strftime("%H:%M:%S WIB"),
+        "utc_time": now_utc.strftime("%H:%M:%S UTC"),
+        "reset_utc": "00:00:00 UTC",
+        "reset_wib": "07:00:00 WIB",
+        "next_reset_utc": next_reset_utc.strftime("%Y-%m-%d 00:00:00 UTC"),
+        "next_reset_wib": next_reset_wib.strftime("%Y-%m-%d 07:00:00 WIB"),
+        "seconds_until_reset": secs_until_reset,
+        "time_until_reset_str": reset_countdown_str,
+        "is_peak": is_peak
+    }
+    return interval, mode, timing_info
 
 TACTICAL_CALLSIGNS = (
     "RCH", "REACH", "RRR", "FAF", "GAF", "BAF", "IAM", "ASY", "CFC", 
@@ -502,6 +559,8 @@ class MilitaryFlightService:
         self.route_cache = {}  # icao24 -> route info dict
         self.photo_cache = {}  # icao24 -> aircraft photo dict
         self.daily_requests_count = 0
+        self.opensky_remaining = None
+        self.opensky_returned_header = False
         self.quota_day = time.strftime("%Y-%m-%d", time.gmtime())
         self.rate_limited_until = 0
         self.poller_running = False
@@ -744,23 +803,32 @@ class MilitaryFlightService:
 
 
     def _check_and_increment_quota(self):
-        """Track daily OpenSky API requests against 4,000 requests/day limit."""
+        """
+        Track daily OpenSky API requests against 4,000 requests/day limit.
+        Synchronizes strictly with 00:00:00 UTC (07:00:00 WIB) reset cycle.
+        """
         now = time.time()
         if now < self.rate_limited_until:
-            wait_s = int(self.rate_limited_until - now)
             return False
 
+        # Reset day based on UTC date (00:00:00 UTC = 07:00:00 WIB)
         current_day = time.strftime("%Y-%m-%d", time.gmtime())
         if current_day != self.quota_day:
             self.quota_day = current_day
             self.daily_requests_count = 0
-            print(f"[QUOTA] Reset daily quota counter for new UTC day: {current_day}")
+            self.opensky_remaining = DAILY_QUOTA_LIMIT
+            self.rate_limited_until = 0
+            print(f"[QUOTA RESET] 00:00:00 UTC (07:00:00 WIB) reached! Reset daily quota to {DAILY_QUOTA_LIMIT} credits for UTC day {current_day}.")
 
-        if self.daily_requests_count >= DAILY_QUOTA_LIMIT - 5:
-            print(f"[QUOTA ALERT] Daily quota near maximum ({self.daily_requests_count}/{DAILY_QUOTA_LIMIT}). Throttling API requests.")
+        # Check effective remaining credits
+        effective_rem = self.opensky_remaining if self.opensky_remaining is not None else (DAILY_QUOTA_LIMIT - self.daily_requests_count)
+        if effective_rem <= 5:
+            print(f"[QUOTA ALERT] Daily allowance exhausted ({effective_rem}/{DAILY_QUOTA_LIMIT} remaining). Suspending API calls until reset.")
             return False
 
         self.daily_requests_count += 1
+        if self.opensky_remaining is not None and self.opensky_remaining > 0:
+            self.opensky_remaining -= 1
         return True
 
     def fetch_from_opensky(self):
@@ -793,8 +861,10 @@ class MilitaryFlightService:
                     if rem_hdr is not None:
                         try:
                             opensky_rem = int(rem_hdr)
+                            self.opensky_remaining = opensky_rem
+                            self.opensky_returned_header = True
                             # Synchronize local counter with OpenSky server truth
-                            self.daily_requests_count = max(self.daily_requests_count, max(0, DAILY_QUOTA_LIMIT - opensky_rem))
+                            self.daily_requests_count = max(0, DAILY_QUOTA_LIMIT - opensky_rem)
                         except (ValueError, TypeError):
                             pass
 
@@ -863,20 +933,29 @@ class MilitaryFlightService:
                 mil_det_total, mil_det_crit, mil_det_warn, mil_det_breakdown, mil_alerts = summarize_detections(mil_flights)
                 all_det_total, all_det_crit, all_det_warn, all_det_breakdown, all_alerts = summarize_detections(all_flights)
 
-                interval_s, mode_tag, wib_str = get_current_poll_schedule()
+                interval_s, mode_tag, timing_info = get_current_poll_schedule(self.opensky_remaining)
+                effective_rem = self.opensky_remaining if self.opensky_remaining is not None else max(0, DAILY_QUOTA_LIMIT - self.daily_requests_count)
 
-                # Quota stats
+                # Quota stats (truth from OpenSky headers + reset countdown)
                 quota_info = {
                     "daily_limit": DAILY_QUOTA_LIMIT,
-                    "used_today": self.daily_requests_count,
-                    "remaining": opensky_rem if opensky_rem is not None else max(0, DAILY_QUOTA_LIMIT - self.daily_requests_count),
-                    "opensky_remaining": opensky_rem,
-                    "rate_limited": False,
+                    "used_today": max(0, DAILY_QUOTA_LIMIT - effective_rem),
+                    "remaining": effective_rem,
+                    "opensky_remaining": self.opensky_remaining,
+                    "quota_source": "OpenSky Header (X-Rate-Limit-Remaining)" if self.opensky_returned_header else "Local Ingestor Tracker",
+                    "rate_limited": (now < self.rate_limited_until),
                     "poll_interval_s": interval_s,
                     "schedule_mode": mode_tag,
-                    "wib_time": wib_str,
-                    "peak_window": "08:00 - 16:30 WIB (10s)",
-                    "offpeak_window": "16:30 - 08:00 WIB (70s)",
+                    "wib_time": timing_info["wib_time"],
+                    "utc_time": timing_info["utc_time"],
+                    "reset_utc": timing_info["reset_utc"],
+                    "reset_wib": timing_info["reset_wib"],
+                    "next_reset_utc": timing_info["next_reset_utc"],
+                    "next_reset_wib": timing_info["next_reset_wib"],
+                    "seconds_until_reset": timing_info["seconds_until_reset"],
+                    "time_until_reset_str": timing_info["time_until_reset_str"],
+                    "peak_window": "07:00 - 18:00 WIB (15s)",
+                    "standby_window": "18:00 - 07:00 WIB (48s)",
                     "quota_day": self.quota_day
                 }
 
@@ -1005,8 +1084,8 @@ class MilitaryFlightService:
         self.poller_running = True
         self.poller_thread = threading.Thread(target=self._background_poller_loop, name="SkyGuard-Poller", daemon=True)
         self.poller_thread.start()
-        cur_int, cur_mode, cur_wib = get_current_poll_schedule()
-        print(f"[INGESTOR] Centralized 1-pintu background poller started ({cur_mode}: {cur_int}s, WIB: {cur_wib}).")
+        cur_int, cur_mode, cur_timing = get_current_poll_schedule(self.opensky_remaining)
+        print(f"[INGESTOR] Centralized 1-pintu background poller started ({cur_mode}: {cur_int}s, WIB: {cur_timing['wib_time']}, Reset: 07:00 WIB in {cur_timing['time_until_reset_str']}).")
 
     def _background_poller_loop(self):
         # Initial cold-start fetch
@@ -1019,7 +1098,7 @@ class MilitaryFlightService:
             try:
                 now = time.time()
                 elapsed = now - self.last_fetch_time
-                active_interval, _, _ = get_current_poll_schedule()
+                active_interval, _, _ = get_current_poll_schedule(self.opensky_remaining)
                 if elapsed >= active_interval:
                     self.fetch_from_opensky()
             except Exception as e:
@@ -1660,7 +1739,8 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
             return
 
         elif path == "/api/status":
-            interval_s, mode_tag, wib_str = get_current_poll_schedule()
+            interval_s, mode_tag, timing_info = get_current_poll_schedule(flight_service.opensky_remaining)
+            effective_rem = flight_service.opensky_remaining if flight_service.opensky_remaining is not None else max(0, DAILY_QUOTA_LIMIT - flight_service.daily_requests_count)
             self._send_json({
                 "status": "online",
                 "client_id": auth.client_id,
@@ -1674,11 +1754,20 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
                     "mode": "1-door-centralized",
                     "schedule_mode": mode_tag,
                     "poll_interval_s": interval_s,
-                    "wib_time": wib_str,
-                    "schedule": "08:00 - 16:30 WIB (10s Peak) | 16:30 - 08:00 WIB (70s Standby)",
+                    "wib_time": timing_info["wib_time"],
+                    "utc_time": timing_info["utc_time"],
+                    "reset_utc": timing_info["reset_utc"],
+                    "reset_wib": timing_info["reset_wib"],
+                    "next_reset_utc": timing_info["next_reset_utc"],
+                    "next_reset_wib": timing_info["next_reset_wib"],
+                    "seconds_until_reset": timing_info["seconds_until_reset"],
+                    "time_until_reset": timing_info["time_until_reset_str"],
                     "daily_quota_limit": DAILY_QUOTA_LIMIT,
-                    "daily_requests_used": flight_service.daily_requests_count,
-                    "daily_requests_remaining": max(0, DAILY_QUOTA_LIMIT - flight_service.daily_requests_count),
+                    "daily_requests_used": max(0, DAILY_QUOTA_LIMIT - effective_rem),
+                    "daily_requests_remaining": effective_rem,
+                    "opensky_returned_remaining": flight_service.opensky_remaining,
+                    "quota_source": "OpenSky Header (X-Rate-Limit-Remaining)" if flight_service.opensky_returned_header else "Local Ingestor Tracker",
+                    "schedule": "07:00 - 18:00 WIB (15s Peak) | 18:00 - 07:00 WIB (48s Standby)",
                     "quota_day_utc": flight_service.quota_day
                 },
                 "sqlite": {
@@ -1773,7 +1862,8 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         now = time.time()
         if self.path == "/api/refresh":
-            if (now - flight_service.last_fetch_time) >= 10:
+            effective_rem = flight_service.opensky_remaining if flight_service.opensky_remaining is not None else (DAILY_QUOTA_LIMIT - flight_service.daily_requests_count)
+            if (now - flight_service.last_fetch_time) >= 12 and effective_rem > 50:
                 flight_service.fetch_from_opensky()
             flights, stats = flight_service.fetch_live_flights()
             self._send_json({
@@ -1783,7 +1873,8 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
             })
             return
         elif self.path == "/api/refresh-all":
-            if (now - flight_service.last_fetch_time) >= 10:
+            effective_rem = flight_service.opensky_remaining if flight_service.opensky_remaining is not None else (DAILY_QUOTA_LIMIT - flight_service.daily_requests_count)
+            if (now - flight_service.last_fetch_time) >= 12 and effective_rem > 50:
                 flight_service.fetch_from_opensky()
             flights, stats = flight_service.fetch_all_flights()
             self._send_json({
