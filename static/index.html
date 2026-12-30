@@ -116,6 +116,11 @@
           Table
         </button>
 
+        <button class="btn-header" id="btnPushbuildConfig" title="Konfigurasi Source Data ke-2 (Pushbuild Military Aircraft Tracker)">
+          <span id="pushbuildBtnDot" class="src2-dot"></span>
+          <span>Src 2</span>
+        </button>
+
         <button class="btn-header" id="btnThemeToggle" title="Toggle Light / Dark Mode" aria-label="Toggle theme">
           <span id="themeToggleIcon">☀️</span>
           <span id="themeToggleText">Light</span>
@@ -278,6 +283,7 @@
           <span class="target-fir-badge" id="targetFirBadge" style="display: none;">
             <span id="targetFirName">FIR JAKARTA</span>
           </span>
+          <span class="target-source-badge" id="targetSourceBadge" style="display: none;">OPENSKY</span>
         </div>
 
         <!-- Aircraft Real Photo Card -->
@@ -624,6 +630,37 @@
       <div class="news-modal-footer">
         <button class="btn-news-save" id="btnSaveRapidApiKey">Simpan Key</button>
         <button class="btn-news-action" id="btnCancelRapidApiKey">Batal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pushbuild Military Source 2 Configuration Modal -->
+  <div class="news-modal-backdrop" id="pushbuildConfigBackdrop" style="display:none;">
+    <div class="news-modal-card config-card" id="pushbuildConfigModal">
+      <div class="news-modal-header">
+        <div class="news-modal-meta">
+          <span class="news-modal-media">SOURCE DATA KE-2 · MILITARY</span>
+        </div>
+        <button class="btn-modal-close" id="btnClosePushbuildModal">✕</button>
+      </div>
+      <h3 class="news-modal-title">Pushbuild Military Aircraft Tracker</h3>
+      <p class="news-config-desc">
+        Hubungkan endpoint <code>POST https://api.pushbuild.com/military-aircraft-tracker/run</code> sebagai
+        <strong>Source Data ke-2</strong> yang otomatis digabungkan ke filter <strong>MILITARY</strong>.
+      </p>
+
+      <div class="news-config-form">
+        <label for="inputPushbuildApiKey" class="config-label">Pushbuild API Key (<code>X-API-Key</code>):</label>
+        <div class="config-input-group">
+          <input type="password" id="inputPushbuildApiKey" placeholder="Masukkan API_KEY_PUSHBUILD_ANDA..." autocomplete="off" />
+          <button type="button" class="btn-toggle-vis" id="btnTogglePbKeyVis" title="Lihat / Sembunyikan Key">👁️</button>
+        </div>
+        <p class="config-status-msg" id="pushbuildStatusMsg"></p>
+      </div>
+
+      <div class="news-modal-footer">
+        <button class="btn-news-save" id="btnSavePushbuildKey">Simpan & Sinkronkan</button>
+        <button class="btn-news-action" id="btnCancelPushbuildKey">Batal</button>
       </div>
     </div>
   </div>

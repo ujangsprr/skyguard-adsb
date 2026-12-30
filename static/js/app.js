@@ -410,13 +410,25 @@
       const totalShown = allFlights.length;
       const statusPill = document.getElementById("apiStatusPill");
       const liveDot = document.getElementById("livePulseDot");
+      const pbDot = document.getElementById("pushbuildBtnDot");
+      const srcInfo = stats.sources || {};
+      const srcSuffix = srcInfo.pushbuild_configured
+        ? ` · Src2 Pushbuild: ${srcInfo.pushbuild_military || 0} (+${srcInfo.pushbuild_added || 0} baru)`
+        : " · Src2 Pushbuild: Belum diatur";
+
+      if (pbDot) {
+        if (srcInfo.pushbuild_last_error) pbDot.className = "src2-dot error";
+        else if (srcInfo.pushbuild_configured) pbDot.className = "src2-dot active";
+        else pbDot.className = "src2-dot";
+      }
+
       if (stats.quota && stats.quota.rate_limited) {
         if (statusText) statusText.textContent = `CACHED (${totalShown})`;
-        if (statusPill) statusPill.title = `OpenSky daily quota reached (4,000 credits). Serving cached flights seamlessly. Retrying in ${stats.quota.retry_after_s || 180}s.`;
+        if (statusPill) statusPill.title = `OpenSky daily quota reached (4,000 credits). Serving cached flights seamlessly. Retrying in ${stats.quota.retry_after_s || 180}s.${srcSuffix}`;
         if (liveDot) liveDot.className = "live-pulse paused";
       } else if (isPollingActive) {
         if (statusText) statusText.textContent = `LIVE (${totalShown})`;
-        if (statusPill) statusPill.title = `OpenSky Network ADS-B Stream Active · Daily Allowance: 4,000 credits`;
+        if (statusPill) statusPill.title = `OpenSky Network ADS-B Stream Active · Daily Allowance: 4,000 credits${srcSuffix}`;
         if (liveDot) liveDot.className = "live-pulse";
       } else {
         if (statusText) statusText.textContent = `PAUSED (${totalShown})`;
@@ -729,6 +741,10 @@
         ? `<span class="card-fir-badge">${flight.fir_name || 'FIR INDO'}</span>` 
         : "";
 
+      const sourceBadgeHtml = (flight.data_source && flight.data_source.includes("pushbuild"))
+        ? `<span class="card-source-badge" title="Source: ${escapeHtml(flight.data_source.toUpperCase())}">${flight.data_source === "opensky+pushbuild" ? "OS+PB" : "PUSHBUILD"}</span>`
+        : "";
+
       // Mini detection badges
       let miniBadgesHtml = "";
       if (flight.detections && flight.detections.length > 0) {
@@ -756,6 +772,7 @@
             <span>${flight.callsign}</span>
             <span class="card-icao-badge">#${flight.icao24}</span>
             ${firBadgeHtml}
+            ${sourceBadgeHtml}
           </div>
           <div class="card-country-flag">${flight.country || "Unknown"}</div>
         </div>
@@ -809,6 +826,13 @@
       } else {
         firBadge.style.display = "none";
       }
+    }
+
+    const srcBadge = document.getElementById("targetSourceBadge");
+    if (srcBadge) {
+      const ds = (flight.data_source || "opensky").toUpperCase();
+      srcBadge.textContent = `SRC: ${ds}`;
+      srcBadge.style.display = "inline-flex";
     }
 
     // Render Active Detections & Flight Anomalies in Target HUD
@@ -1435,6 +1459,8 @@
       closeDetail: closeArticleDetail
     });
 
+    setupPushbuildEvents();
+
     countdownTimer = setInterval(() => {
       if (!isPollingActive) return;
 
@@ -1855,6 +1881,115 @@
         statusMsg.textContent = `❌ Terjadi kesalahan: ${err.message}`;
         statusMsg.className = "config-status-msg error";
       }
+    }
+  }
+
+  // =========================================================================
+  // Pushbuild Military Source 2 Config Module
+  // =========================================================================
+  async function openPushbuildConfigModal() {
+    const backdrop = document.getElementById("pushbuildConfigBackdrop");
+    const inputKey = document.getElementById("inputPushbuildApiKey");
+    const statusMsg = document.getElementById("pushbuildStatusMsg");
+    if (!backdrop) return;
+
+    if (statusMsg) {
+      statusMsg.textContent = "Memeriksa status Source Data ke-2...";
+      statusMsg.className = "config-status-msg";
+    }
+
+    try {
+      const res = await fetch("/api/pushbuild/config");
+      if (res.ok) {
+        const json = await res.json();
+        if (json.has_key) {
+          const errPart = json.last_error ? ` · Error: ${json.last_error}` : ` · ${json.last_count || 0} pesawat aktif`;
+          if (statusMsg) statusMsg.textContent = `Status: Key Terpasang (${json.masked_key})${errPart}`;
+          if (inputKey) inputKey.placeholder = `Tersimpan: ${json.masked_key} (Ketik baru untuk mengganti)`;
+        } else {
+          if (statusMsg) {
+            statusMsg.textContent = "Status: Key belum diatur. Masukkan X-API-Key Pushbuild Anda.";
+            statusMsg.className = "config-status-msg error";
+          }
+        }
+      }
+    } catch (e) {
+      if (statusMsg) statusMsg.textContent = "";
+    }
+
+    backdrop.style.display = "flex";
+  }
+
+  function closePushbuildConfigModal() {
+    const backdrop = document.getElementById("pushbuildConfigBackdrop");
+    if (backdrop) backdrop.style.display = "none";
+  }
+
+  async function savePushbuildApiKey() {
+    const inputKey = document.getElementById("inputPushbuildApiKey");
+    const statusMsg = document.getElementById("pushbuildStatusMsg");
+    if (!inputKey) return;
+
+    const keyVal = inputKey.value.trim();
+    if (statusMsg) {
+      statusMsg.textContent = "Menyimpan & menyinkronkan Source 2 ke filter Military...";
+      statusMsg.className = "config-status-msg";
+    }
+
+    try {
+      const res = await fetch("/api/pushbuild/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apiKey: keyVal })
+      });
+      const json = await res.json();
+      if (json.status === "success") {
+        if (statusMsg) {
+          statusMsg.textContent = json.has_key
+            ? `✅ Tersimpan! Source 2 memuat ${json.last_count || 0} pesawat militer.`
+            : "Key dikosongkan. Source 2 dinonaktifkan.";
+          statusMsg.className = "config-status-msg";
+        }
+        setTimeout(() => {
+          closePushbuildConfigModal();
+          fetchFlights();
+        }, 1200);
+      } else {
+        if (statusMsg) {
+          statusMsg.textContent = `❌ ${json.message || "Gagal menyimpan key"}`;
+          statusMsg.className = "config-status-msg error";
+        }
+      }
+    } catch (err) {
+      if (statusMsg) {
+        statusMsg.textContent = `❌ Terjadi kesalahan: ${err.message}`;
+        statusMsg.className = "config-status-msg error";
+      }
+    }
+  }
+
+  function setupPushbuildEvents() {
+    const btnOpen = document.getElementById("btnPushbuildConfig");
+    const btnClose = document.getElementById("btnClosePushbuildModal");
+    const btnCancel = document.getElementById("btnCancelPushbuildKey");
+    const btnSave = document.getElementById("btnSavePushbuildKey");
+    const toggleVis = document.getElementById("btnTogglePbKeyVis");
+    const inputKey = document.getElementById("inputPushbuildApiKey");
+    const backdrop = document.getElementById("pushbuildConfigBackdrop");
+
+    if (btnOpen) btnOpen.addEventListener("click", openPushbuildConfigModal);
+    if (btnClose) btnClose.addEventListener("click", closePushbuildConfigModal);
+    if (btnCancel) btnCancel.addEventListener("click", closePushbuildConfigModal);
+    if (btnSave) btnSave.addEventListener("click", savePushbuildApiKey);
+    if (toggleVis && inputKey) {
+      toggleVis.addEventListener("click", () => {
+        inputKey.type = (inputKey.type === "password") ? "text" : "password";
+      });
+    }
+    if (backdrop) {
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) closePushbuildConfigModal();
+      });
     }
   }
 

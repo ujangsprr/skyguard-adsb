@@ -541,12 +541,127 @@ class AirportService:
         a = math.sin(dlat / 2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2)**2
         return 2 * R * math.asin(math.sqrt(a))
 
+class PushbuildMilitarySource:
+    """
+    Secondary Military Aircraft Data Source (Pushbuild Military Aircraft Tracker API).
+    Endpoint: POST https://api.pushbuild.com/military-aircraft-tracker/run
+    Merged directly into the Military filter alongside OpenSky Network.
+    """
+    API_URL = "https://api.pushbuild.com/military-aircraft-tracker/run"
+    POLL_INTERVAL_SECONDS = 60
+
+    def __init__(self, creds_path):
+        self.creds_path = creds_path
+        self.api_key = os.environ.get("PUSHBUILD_API_KEY", "").strip()
+        self.cached_items = []
+        self.last_fetch_time = 0
+        self.last_error = None
+        self.last_count = 0
+        self.lock = threading.Lock()
+        self.load_key_from_creds()
+
+    def load_key_from_creds(self):
+        if not self.api_key and os.path.exists(self.creds_path):
+            try:
+                with open(self.creds_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    self.api_key = (data.get("pushbuildApiKey") or "").strip()
+                    if self.api_key:
+                        print("[PUSHBUILD] API key loaded from credentials.json (Source 2 Active)")
+            except Exception as e:
+                print(f"[PUSHBUILD WARN] Could not read pushbuildApiKey: {e}")
+
+    def save_api_key(self, new_key):
+        with self.lock:
+            self.api_key = (new_key or "").strip()
+            data = {}
+            if os.path.exists(self.creds_path):
+                try:
+                    with open(self.creds_path, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                except Exception:
+                    pass
+            data["pushbuildApiKey"] = self.api_key
+            try:
+                with open(self.creds_path, "w", encoding="utf-8") as f:
+                    json.dump(data, f, indent=4)
+                self.last_fetch_time = 0
+                self.last_error = None
+                if not self.api_key:
+                    self.cached_items = []
+                    self.last_count = 0
+                print(f"[PUSHBUILD] API key updated (Key length: {len(self.api_key)})")
+                return True
+            except Exception as e:
+                print(f"[PUSHBUILD ERROR] Failed to save pushbuildApiKey: {e}")
+                return False
+
+    def _extract_items(self, payload):
+        if isinstance(payload, list):
+            return payload
+        if isinstance(payload, dict):
+            for key in ("items", "data", "results", "aircraft", "ac", "flights", "records"):
+                val = payload.get(key)
+                if isinstance(val, list):
+                    return val
+                if isinstance(val, dict):
+                    nested = self._extract_items(val)
+                    if nested:
+                        return nested
+        return []
+
+    def fetch_aircraft(self, max_items=100, force=False):
+        """Fetch military aircraft from Pushbuild API with 60s caching."""
+        with self.lock:
+            if not self.api_key:
+                return []
+
+            now = time.time()
+            if not force and self.last_fetch_time > 0 and (now - self.last_fetch_time) < self.POLL_INTERVAL_SECONDS:
+                return self.cached_items
+
+            body = json.dumps({"maxItems": int(max_items)}).encode("utf-8")
+            req = urllib.request.Request(
+                self.API_URL,
+                data=body,
+                method="POST",
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "X-API-Key": self.api_key,
+                    "User-Agent": "SkyGuard-Military-Radar/2.0"
+                }
+            )
+
+            try:
+                with urllib.request.urlopen(req, timeout=25, context=_SSL_CTX) as resp:
+                    raw = json.loads(resp.read().decode("utf-8"))
+                items = self._extract_items(raw)
+                self.cached_items = items
+                self.last_fetch_time = now
+                self.last_count = len(items)
+                self.last_error = None
+                print(f"[PUSHBUILD] Source 2 fetched {len(items)} military aircraft.")
+                return self.cached_items
+            except urllib.error.HTTPError as he:
+                self.last_fetch_time = now
+                self.last_error = f"HTTP {he.code}: {he.reason}"
+                print(f"[PUSHBUILD WARN] HTTP {he.code} error: {he.reason}. Serving cached Source 2 data.")
+                return self.cached_items
+            except Exception as e:
+                self.last_fetch_time = now
+                self.last_error = str(e)
+                print(f"[PUSHBUILD WARN] Fetch error ({e}). Serving cached Source 2 data.")
+                return self.cached_items
+
+
 class MilitaryFlightService:
     def __init__(self, auth: OpenSkyAuth, fir_checker: FIRChecker, airport_service: AirportService, db: DatabaseManager = None):
         self.auth = auth
         self.fir_checker = fir_checker
         self.airport_service = airport_service
         self.db = db
+        self.pushbuild = PushbuildMilitarySource(CREDENTIALS_FILE)
         self.mil_db = {}
         self.full_db = {}   # all aircraft (military + civilian) from aircraft_db.json.gz
         self.cached_flights = []       # military only
@@ -563,6 +678,12 @@ class MilitaryFlightService:
         self.opensky_returned_header = False
         self.quota_day = time.strftime("%Y-%m-%d", time.gmtime())
         self.rate_limited_until = 0
+        self.source_stats = {
+            "opensky_military": 0,
+            "pushbuild_military": 0,
+            "pushbuild_added": 0,
+            "pushbuild_merged": 0
+        }
         self.poller_running = False
         self.poller_thread = None
         self.load_military_db()
@@ -704,7 +825,8 @@ class MilitaryFlightService:
                     "max_severity": max_severity,
                     "in_fir_indonesia": in_fir_indo, "fir_name": fir_name,
                     "origin": origin_str, "destination": dest_str,
-                    "last_contact": s[4]
+                    "last_contact": s[4],
+                    "data_source": "opensky"
                 }
                 mil_flights.append(flight_obj)
                 country_counts[country] = country_counts.get(country, 0) + 1
@@ -785,7 +907,8 @@ class MilitaryFlightService:
                     "max_severity": max_severity,
                     "in_fir_indonesia": in_fir_indo, "fir_name": fir_name,
                     "origin": origin_str, "destination": dest_str,
-                    "last_contact": s[4]
+                    "last_contact": s[4],
+                    "data_source": "opensky"
                 }
                 com_flights.append(flight_obj)
                 com_cat_counts[category_final] = com_cat_counts.get(category_final, 0) + 1
@@ -883,6 +1006,17 @@ class MilitaryFlightService:
                 mil_flights, com_flights, country_counts, cat_counts, com_cat_counts, emergency_count, fir_indo_count = \
                     self._process_states(states, server_time, now, include_commercial=True)
 
+                opensky_mil_count = len(mil_flights)
+                pb_added, pb_merged, pb_total = self._merge_pushbuild_into_military(
+                    mil_flights, country_counts, cat_counts, now
+                )
+                self.source_stats = {
+                    "opensky_military": opensky_mil_count,
+                    "pushbuild_military": pb_total,
+                    "pushbuild_added": pb_added,
+                    "pushbuild_merged": pb_merged
+                }
+
                 # Sort military: FIR first, airborne, altitude desc
                 mil_flights.sort(key=lambda x: (x["in_fir_indonesia"], not x["on_ground"], x["alt_ft"] or 0), reverse=True)
                 com_flights.sort(key=lambda x: (x["in_fir_indonesia"], not x["on_ground"], x["alt_ft"] or 0), reverse=True)
@@ -959,6 +1093,15 @@ class MilitaryFlightService:
                     "quota_day": self.quota_day
                 }
 
+                sources_info = {
+                    "opensky_military": self.source_stats["opensky_military"],
+                    "pushbuild_military": self.source_stats["pushbuild_military"],
+                    "pushbuild_added": self.source_stats["pushbuild_added"],
+                    "pushbuild_merged": self.source_stats["pushbuild_merged"],
+                    "pushbuild_configured": bool(self.pushbuild.api_key),
+                    "pushbuild_last_error": self.pushbuild.last_error
+                }
+
                 # Military stats
                 stats = {
                     "total_military": len(mil_flights),
@@ -977,7 +1120,8 @@ class MilitaryFlightService:
                     "fetch_duration_s": round(time.time() - t0, 2),
                     "cached_at": int(now),
                     "next_update": int(now) + interval_s,
-                    "quota": quota_info
+                    "quota": quota_info,
+                    "sources": sources_info
                 }
 
                 # All flights stats
@@ -1005,7 +1149,8 @@ class MilitaryFlightService:
                     "fetch_duration_s": round(time.time() - t0, 2),
                     "cached_at": int(now),
                     "next_update": int(now) + interval_s,
-                    "quota": quota_info
+                    "quota": quota_info,
+                    "sources": sources_info
                 }
 
                 self.cached_flights = mil_flights
@@ -1077,6 +1222,295 @@ class MilitaryFlightService:
             return self.fetch_from_opensky()
         return self.cached_all_flights, self.cached_all_stats
 
+    def _infer_category_from_type(self, type_code, desc=""):
+        t = (type_code or "").upper().strip()
+        d = (desc or "").upper()
+        if any(k in t for k in ("F16", "F15", "F18", "F22", "F35", "SU27", "SU30", "SU35", "MIG", "EF2K", "EUFI", "RAFA", "J10", "T50", "F5", "A10")) or "FIGHTER" in d:
+            return "fighter"
+        if any(k in t for k in ("KC135", "KC10", "KC46", "A332", "MRTT", "IL78")) or "TANKER" in d:
+            return "tanker"
+        if any(k in t for k in ("C17", "C130", "C5", "C295", "CN35", "A400", "IL76", "AN12", "AN124", "C40", "C32", "C37")) or "TRANSPORT" in d:
+            return "transport"
+        if any(k in t for k in ("H60", "UH60", "CH47", "AH64", "EC725", "H225", "AS332", "B412", "MI8", "MI17", "V22", "NH90")) or "HELICOPTER" in d or "ROTORCRAFT" in d:
+            return "helicopter"
+        if any(k in t for k in ("E3", "E8", "P8", "P3", "RC135", "U2", "E2", "EP3", "C12")) or "RECON" in d or "AWACS" in d or "PATROL" in d:
+            return "recon"
+        if any(k in t for k in ("RQ4", "MQ9", "MQ1", "MQ4", "UAV", "DRONE")) or "DRONE" in d or "UNMANNED" in d:
+            return "drone"
+        if any(k in t for k in ("B52", "B1", "B2", "TU95", "TU160")) or "BOMBER" in d:
+            return "bomber"
+        if any(k in t for k in ("T38", "T6", "T45", "HAWK", "KT1", "PC21", "PC7")) or "TRAINER" in d:
+            return "trainer"
+        return "military_general"
+
+    def _normalize_pushbuild_flight(self, item, now):
+        """Normalize a Pushbuild Military Aircraft Tracker record into SkyGuard's flight object schema."""
+        if not isinstance(item, dict):
+            return None
+
+        icao = str(item.get("hex") or item.get("icao24") or item.get("icao") or "").strip().lower()
+        if not icao:
+            return None
+
+        callsign = str(item.get("callsign") or item.get("flight") or "").strip()
+        reg = str(item.get("registration") or item.get("r") or item.get("reg") or "").strip()
+        type_code = str(item.get("aircraft_type") or item.get("t") or item.get("type") or item.get("type_code") or "").strip()
+        desc = str(item.get("desc") or item.get("description") or item.get("model") or "").strip()
+        operator = str(item.get("operator") or item.get("ownOp") or item.get("mil_operator") or "").strip()
+        country = str(item.get("country") or item.get("country_name") or "").strip()
+
+        # Coordinates
+        lat_raw = item.get("latitude") if item.get("latitude") is not None else item.get("lat")
+        lon_raw = item.get("longitude") if item.get("longitude") is not None else item.get("lon")
+        try:
+            lat = float(lat_raw) if lat_raw is not None else None
+            lon = float(lon_raw) if lon_raw is not None else None
+        except (ValueError, TypeError):
+            lat, lon = None, None
+
+        # Altitude (feet) & on_ground
+        alt_raw = item.get("altitude")
+        if alt_raw is None:
+            alt_raw = item.get("alt_baro") if item.get("alt_baro") is not None else item.get("alt_geom")
+        if alt_raw is None:
+            alt_raw = item.get("alt_ft")
+
+        on_ground = bool(item.get("on_ground", False))
+        alt_ft = None
+        if isinstance(alt_raw, str) and alt_raw.strip().lower() == "ground":
+            on_ground = True
+            alt_ft = 0
+        elif alt_raw is not None:
+            try:
+                alt_ft = int(float(alt_raw))
+                if alt_ft <= 0:
+                    on_ground = True
+            except (ValueError, TypeError):
+                alt_ft = None
+
+        alt_m = round(alt_ft / 3.28084, 1) if alt_ft is not None else None
+
+        # Speed (knots)
+        spd_raw = item.get("ground_speed")
+        if spd_raw is None:
+            spd_raw = item.get("gs") if item.get("gs") is not None else item.get("speed_kts")
+        try:
+            speed_kts = int(float(spd_raw)) if spd_raw is not None else None
+        except (ValueError, TypeError):
+            speed_kts = None
+
+        # Track / heading (degrees)
+        trk_raw = item.get("track") if item.get("track") is not None else item.get("heading")
+        try:
+            heading = float(trk_raw) if trk_raw is not None else None
+        except (ValueError, TypeError):
+            heading = None
+
+        # Vertical rate (fpm)
+        vr_raw = item.get("vert_rate_fpm")
+        if vr_raw is None:
+            vr_raw = item.get("baro_rate") if item.get("baro_rate") is not None else item.get("geom_rate")
+        if vr_raw is None:
+            vr_raw = item.get("vert_rate")
+        try:
+            vert_rate_fpm = int(float(vr_raw)) if vr_raw is not None else None
+        except (ValueError, TypeError):
+            vert_rate_fpm = None
+
+        squawk = str(item.get("squawk") or "").strip()
+
+        # Enrich with local military DB if available
+        db_entry = self.mil_db.get(icao)
+        category = "military_general"
+        if db_entry:
+            db_reg, db_type, db_desc, db_op, db_cat = db_entry
+            reg = reg or db_reg
+            type_code = type_code or db_type
+            desc = desc or db_desc
+            operator = operator or db_op
+            category = db_cat or category
+        else:
+            category = self._infer_category_from_type(type_code, desc)
+            if category == "military_general" and callsign:
+                category = self._infer_category_from_callsign(callsign)
+
+        if not country:
+            if icao.startswith(("ae", "af")):
+                country = "United States"
+            elif icao.startswith("8a"):
+                country = "Indonesia"
+            else:
+                country = "Military"
+
+        if not operator:
+            operator = f"{country} Armed Forces" if country != "Military" else "Military Forces"
+        if not desc:
+            desc = type_code or "Military Aircraft (Pushbuild)"
+
+        in_fir_indo, fir_name = self.fir_checker.check_point(lat, lon)
+
+        detections, max_severity, is_emergency, emergency_type = detect_flight_anomalies(
+            squawk=squawk,
+            vert_rate_fpm=vert_rate_fpm,
+            speed_kts=speed_kts,
+            alt_ft=alt_ft,
+            on_ground=on_ground,
+            spi=False,
+            callsign=callsign,
+            is_military=True,
+            country=country,
+            in_fir_indo=in_fir_indo
+        )
+
+        # Also respect explicit Pushbuild emergency flag if present
+        pb_emerg = str(item.get("emergency") or "").strip().lower()
+        if pb_emerg and pb_emerg not in ("none", "false", "0", ""):
+            is_emergency = True
+            if not emergency_type:
+                emergency_type = f"PUSHBUILD {pb_emerg.upper()}"
+                max_severity = "critical"
+
+        route_info = self.route_cache.get(icao)
+        origin_str = route_info.get("origin_display", "Classified Sortie") if route_info else "Classified Sortie"
+        dest_str = route_info.get("dest_display", "In Flight") if route_info else "In Flight"
+
+        return {
+            "icao24": icao.upper(),
+            "callsign": callsign if callsign else "NO CALL",
+            "reg": reg,
+            "type_code": type_code,
+            "desc": desc,
+            "operator": operator,
+            "category": category,
+            "flight_type": "military",
+            "is_military": True,
+            "is_commercial": False,
+            "country": country,
+            "lat": lat, "lon": lon,
+            "alt_m": alt_m, "alt_ft": alt_ft,
+            "speed_kts": speed_kts, "heading": heading,
+            "vert_rate_fpm": vert_rate_fpm,
+            "on_ground": on_ground,
+            "squawk": squawk,
+            "spi": False,
+            "is_emergency": is_emergency, "emergency_type": emergency_type,
+            "detections": detections,
+            "has_detection": len(detections) > 0,
+            "max_severity": max_severity,
+            "in_fir_indonesia": in_fir_indo, "fir_name": fir_name,
+            "origin": origin_str, "destination": dest_str,
+            "last_contact": int(now),
+            "data_source": "pushbuild"
+        }
+
+    def _merge_pushbuild_into_military(self, mil_flights, country_counts, cat_counts, now, force_pushbuild=False):
+        """Merge Pushbuild Military Aircraft Tracker (Source 2) into the Military list."""
+        raw_items = self.pushbuild.fetch_aircraft(max_items=100, force=force_pushbuild)
+        if not raw_items:
+            return 0, 0, 0
+
+        mil_map = {f["icao24"].lower(): f for f in mil_flights}
+        added_count = 0
+        merged_count = 0
+
+        for item in raw_items:
+            pb_flight = self._normalize_pushbuild_flight(item, now)
+            if not pb_flight:
+                continue
+
+            icao_low = pb_flight["icao24"].lower()
+            existing = mil_map.get(icao_low)
+            if existing:
+                # Enrich existing OpenSky military flight with Pushbuild metadata
+                if not existing.get("reg") and pb_flight.get("reg"):
+                    existing["reg"] = pb_flight["reg"]
+                if not existing.get("type_code") and pb_flight.get("type_code"):
+                    existing["type_code"] = pb_flight["type_code"]
+                if (not existing.get("desc") or existing["desc"] in ("Tactical Military Callsign", "US DoD Allocation")) and pb_flight.get("desc"):
+                    existing["desc"] = pb_flight["desc"]
+                if not existing.get("squawk") and pb_flight.get("squawk"):
+                    existing["squawk"] = pb_flight["squawk"]
+                if existing.get("lat") is None and pb_flight.get("lat") is not None:
+                    existing["lat"] = pb_flight["lat"]
+                    existing["lon"] = pb_flight["lon"]
+                existing["data_source"] = "opensky+pushbuild"
+                merged_count += 1
+            else:
+                mil_flights.append(pb_flight)
+                mil_map[icao_low] = pb_flight
+                c = pb_flight["country"]
+                cat = pb_flight["category"]
+                country_counts[c] = country_counts.get(c, 0) + 1
+                cat_counts[cat] = cat_counts.get(cat, 0) + 1
+                added_count += 1
+
+                if pb_flight["lat"] is not None and pb_flight["lon"] is not None:
+                    if icao_low not in self.trails:
+                        self.trails[icao_low] = []
+                    if not self.trails[icao_low] or (self.trails[icao_low][-1][0] != pb_flight["lat"] or self.trails[icao_low][-1][1] != pb_flight["lon"]):
+                        self.trails[icao_low].append([pb_flight["lat"], pb_flight["lon"], pb_flight["alt_ft"], int(now)])
+                        if len(self.trails[icao_low]) > 120:
+                            self.trails[icao_low].pop(0)
+
+        return added_count, merged_count, len(raw_items)
+
+    def refresh_pushbuild_only(self, force=True):
+        """Force refresh Pushbuild (Source 2) and merge into cached military & all flights."""
+        with self.lock:
+            now = time.time()
+            mil_flights = [f for f in self.cached_flights if f.get("data_source") != "pushbuild"]
+            for f in mil_flights:
+                if f.get("data_source") == "opensky+pushbuild":
+                    f["data_source"] = "opensky"
+
+            country_counts = {}
+            cat_counts = {}
+            for f in mil_flights:
+                country_counts[f["country"]] = country_counts.get(f["country"], 0) + 1
+                cat_counts[f["category"]] = cat_counts.get(f["category"], 0) + 1
+
+            opensky_mil_count = len(mil_flights)
+            pb_added, pb_merged, pb_total = self._merge_pushbuild_into_military(
+                mil_flights, country_counts, cat_counts, now, force_pushbuild=force
+            )
+            self.source_stats = {
+                "opensky_military": opensky_mil_count,
+                "pushbuild_military": pb_total,
+                "pushbuild_added": pb_added,
+                "pushbuild_merged": pb_merged
+            }
+
+            mil_flights.sort(key=lambda x: (x["in_fir_indonesia"], not x["on_ground"], x["alt_ft"] or 0), reverse=True)
+            com_flights = [f for f in self.cached_all_flights if not f.get("is_military")]
+            all_flights = mil_flights + com_flights
+
+            self.cached_flights = mil_flights
+            self.cached_all_flights = all_flights
+
+            sources_info = {
+                "opensky_military": opensky_mil_count,
+                "pushbuild_military": pb_total,
+                "pushbuild_added": pb_added,
+                "pushbuild_merged": pb_merged,
+                "pushbuild_configured": bool(self.pushbuild.api_key),
+                "pushbuild_last_error": self.pushbuild.last_error
+            }
+            if self.cached_stats:
+                self.cached_stats["total_military"] = len(mil_flights)
+                self.cached_stats["airborne"] = sum(1 for f in mil_flights if not f["on_ground"])
+                self.cached_stats["on_ground"] = sum(1 for f in mil_flights if f["on_ground"])
+                self.cached_stats["in_fir_indonesia"] = sum(1 for f in mil_flights if f["in_fir_indonesia"])
+                self.cached_stats["categories"] = cat_counts
+                self.cached_stats["top_countries"] = sorted(country_counts.items(), key=lambda x: x[1], reverse=True)[:8]
+                self.cached_stats["sources"] = sources_info
+            if self.cached_all_stats:
+                self.cached_all_stats["total_military"] = len(mil_flights)
+                self.cached_all_stats["total_all"] = len(all_flights)
+                self.cached_all_stats["military_categories"] = cat_counts
+                self.cached_all_stats["sources"] = sources_info
+
+            return self.cached_flights, self.cached_stats
+
     def start_background_poller(self):
         """Starts the dedicated 1-door background worker thread."""
         if self.poller_running:
@@ -1101,6 +1535,8 @@ class MilitaryFlightService:
                 active_interval, _, _ = get_current_poll_schedule(self.opensky_remaining)
                 if elapsed >= active_interval:
                     self.fetch_from_opensky()
+                elif self.pushbuild.api_key and (now - self.pushbuild.last_fetch_time) >= self.pushbuild.POLL_INTERVAL_SECONDS:
+                    self.refresh_pushbuild_only(force=False)
             except Exception as e:
                 print(f"[INGESTOR ERROR] Background loop error: {e}")
             time.sleep(1)
@@ -1770,6 +2206,16 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
                     "schedule": "07:00 - 18:00 WIB (15s Peak) | 18:00 - 07:00 WIB (48s Standby)",
                     "quota_day_utc": flight_service.quota_day
                 },
+                "sources": {
+                    "primary": "OpenSky Network",
+                    "secondary": "Pushbuild Military Aircraft Tracker",
+                    "opensky_military": flight_service.source_stats["opensky_military"],
+                    "pushbuild_configured": bool(flight_service.pushbuild.api_key),
+                    "pushbuild_military": flight_service.source_stats["pushbuild_military"],
+                    "pushbuild_added": flight_service.source_stats["pushbuild_added"],
+                    "pushbuild_merged": flight_service.source_stats["pushbuild_merged"],
+                    "pushbuild_last_error": flight_service.pushbuild.last_error
+                },
                 "sqlite": {
                     "enabled": True,
                     "db_file": "data/skyguard.db",
@@ -1851,6 +2297,19 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
             })
             return
 
+        elif path == "/api/pushbuild/config":
+            pb = flight_service.pushbuild
+            self._send_json({
+                "status": "success",
+                "has_key": bool(pb.api_key),
+                "masked_key": f"{pb.api_key[:4]}...{pb.api_key[-4:]}" if len(pb.api_key) > 8 else ("Active" if pb.api_key else ""),
+                "last_fetch_time": int(pb.last_fetch_time),
+                "last_count": pb.last_count,
+                "last_error": pb.last_error,
+                "poll_interval_s": pb.POLL_INTERVAL_SECONDS
+            })
+            return
+
         elif path == "/favicon.ico":
             self.send_response(204)
             self.end_headers()
@@ -1911,6 +2370,35 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
                 })
             except Exception as e:
                 self._send_json({"status": "error", "message": str(e)}, 400)
+            return
+        elif self.path == "/api/pushbuild/config":
+            try:
+                content_length = int(self.headers.get("Content-Length", 0))
+                body = self.rfile.read(content_length)
+                payload = json.loads(body.decode("utf-8")) if body else {}
+                new_key = payload.get("apiKey", "")
+                ok = flight_service.pushbuild.save_api_key(new_key)
+                if ok and new_key.strip():
+                    flight_service.refresh_pushbuild_only(force=True)
+                self._send_json({
+                    "status": "success" if ok else "error",
+                    "has_key": bool(flight_service.pushbuild.api_key),
+                    "last_count": flight_service.pushbuild.last_count,
+                    "last_error": flight_service.pushbuild.last_error,
+                    "message": "Pushbuild API key berhasil disimpan & disinkronkan ke filter Military." if ok else "Gagal menyimpan Pushbuild API key."
+                })
+            except Exception as e:
+                self._send_json({"status": "error", "message": str(e)}, 400)
+            return
+        elif self.path == "/api/pushbuild/refresh":
+            flights, stats = flight_service.refresh_pushbuild_only(force=True)
+            self._send_json({
+                "status": "success",
+                "stats": stats,
+                "count": len(flights),
+                "pushbuild_count": flight_service.pushbuild.last_count,
+                "pushbuild_error": flight_service.pushbuild.last_error
+            })
             return
         self.send_error(404, "Endpoint not found")
 

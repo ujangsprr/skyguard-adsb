@@ -3490,3 +3490,45 @@ svg:focus,
   }
 }
 
+/* ================= Pushbuild Source 2 Badges ================= */
+.src2-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  display: inline-block;
+}
+
+.src2-dot.active {
+  background: var(--accent-green);
+  box-shadow: 0 0 6px var(--accent-green);
+}
+
+.src2-dot.error {
+  background: var(--accent-amber);
+}
+
+.card-source-badge,
+.target-source-badge {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(168, 85, 247, 0.14);
+  color: #c084fc;
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+:root[data-theme="light"] .card-source-badge,
+:root[data-theme="light"] .target-source-badge,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .card-source-badge,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .target-source-badge {
+  background: #f3e8ff;
+  color: #7e22ce;
+  border-color: #d8b4fe;
+}
+
+

@@ -359,6 +359,23 @@ curl -X POST "http://localhost:8080/api/news/config" \
 
 ---
 
+### 3.17 `GET /api/pushbuild/config`, `POST /api/pushbuild/config`, & `POST /api/pushbuild/refresh`
+Mengelola **Source Data ke-2** untuk filter **Military** menggunakan **Pushbuild Military Aircraft Tracker API** (`POST https://api.pushbuild.com/military-aircraft-tracker/run`). Data dari Pushbuild digabungkan (*merged*) otomatis dengan data OpenSky Network dan dideduplikasi berdasarkan `icao24`.
+
+#### Contoh Simpan Key Pushbuild (POST):
+```bash
+curl -X POST "http://localhost:8080/api/pushbuild/config" \
+  -H "Content-Type: application/json" \
+  -d '{"apiKey": "API_KEY_PUSHBUILD_ANDA"}'
+```
+
+#### Contoh Paksa Sinkronisasi Source 2 (POST):
+```bash
+curl -X POST "http://localhost:8080/api/pushbuild/refresh"
+```
+
+---
+
 ## 4. Nilai Kamus Data (Enums & Constants)
 
 ### Kategori Armada (`category`):
