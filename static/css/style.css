@@ -3662,4 +3662,41 @@ svg:focus,
   color: #b45309;
 }
 
+/* ================= Kota / Kabupaten Boundary Toggle & Tooltip ================= */
+.btn-header.kota-btn-active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #38bdf8;
+}
+
+:root[data-theme="light"] .btn-header.kota-btn-active,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .btn-header.kota-btn-active {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+.kota-tooltip {
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.kota-tooltip::before {
+  display: none;
+}
+
+:root[data-theme="light"] .kota-tooltip,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .kota-tooltip {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: #0284c7;
+  color: #0f172a;
+}
+
 

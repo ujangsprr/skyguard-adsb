@@ -52,7 +52,10 @@
   let markerLayer;
   let trailLayer;
   let firLayer;
+  let kotaLayer;
+  let kotaGeoJsonLayer = null;
   let isFirVisible = true;
+  let isKotaVisible = true;
   let isPollingActive = true;
   let allFlights = [];        // flights matching current mode
   let allFlightsRaw = [];     // military only (from /api/military-flights)
@@ -307,6 +310,7 @@
     // Initialize with theme-aware basemap
     setBasemap(currentTheme === 'light' ? 'light' : 'dark');
 
+    kotaLayer = L.layerGroup().addTo(map);
     firLayer = L.layerGroup().addTo(map);
     trailLayer = L.layerGroup().addTo(map);
     markerLayer = L.layerGroup().addTo(map);
@@ -328,7 +332,8 @@
       }, 120);
     });
 
-    // Load clean FIR boundaries without any text or labels
+    // Load clean FIR boundaries and Indonesian City/Regency boundaries
+    loadKotaIndonesia();
     loadFirIndonesia();
   }
 
@@ -385,6 +390,66 @@
       map.removeLayer(firLayer);
       btn.classList.remove("fir-btn-active");
       statusText.textContent = "FIR: OFF";
+    }
+  }
+
+  // Load and Render Indonesian Kabupaten/Kota Administrative Boundaries
+  async function loadKotaIndonesia() {
+    try {
+      const resp = await fetch("/data/indonesia_kota.geojson");
+      if (!resp.ok) return;
+      const geojsonData = await resp.json();
+
+      const canvasRenderer = L.canvas({ padding: 0.5 });
+      const getBaseStyle = () => ({
+        color: currentTheme === "light" ? "#0284c7" : "#38bdf8",
+        weight: 0.85,
+        opacity: currentTheme === "light" ? 0.5 : 0.4,
+        dashArray: "2, 3",
+        fillColor: currentTheme === "light" ? "#0ea5e9" : "#38bdf8",
+        fillOpacity: 0.015
+      });
+
+      kotaGeoJsonLayer = L.geoJSON(geojsonData, {
+        renderer: canvasRenderer,
+        style: getBaseStyle,
+        onEachFeature: function (feature, layer) {
+          const name = feature.properties && feature.properties.name;
+          if (name) {
+            layer.bindTooltip(name, {
+              sticky: true,
+              direction: "top",
+              className: "kota-tooltip",
+              opacity: 0.95
+            });
+          }
+          layer.on("mouseover", function () {
+            layer.setStyle({ weight: 1.8, opacity: 0.9, fillOpacity: 0.08 });
+          });
+          layer.on("mouseout", function () {
+            if (kotaGeoJsonLayer) kotaGeoJsonLayer.resetStyle(layer);
+          });
+        }
+      }).addTo(kotaLayer);
+    } catch (e) {
+      console.warn("Could not load Indonesia Kota GeoJSON:", e);
+    }
+  }
+
+  // Toggle Indonesian Kota/Kabupaten Boundaries Visibility
+  function toggleKotaLayer() {
+    isKotaVisible = !isKotaVisible;
+    const btn = document.getElementById("btnToggleKota");
+    const statusText = document.getElementById("kotaStatusText");
+
+    if (isKotaVisible) {
+      map.addLayer(kotaLayer);
+      if (btn) btn.classList.add("kota-btn-active");
+      if (statusText) statusText.textContent = "Kota: ON";
+    } else {
+      map.removeLayer(kotaLayer);
+      if (btn) btn.classList.remove("kota-btn-active");
+      if (statusText) statusText.textContent = "Kota: OFF";
     }
   }
 
@@ -1475,6 +1540,8 @@
     })();
 
     document.getElementById("btnToggleFir").addEventListener("click", toggleFirLayer);
+    const btnKota = document.getElementById("btnToggleKota");
+    if (btnKota) btnKota.addEventListener("click", toggleKotaLayer);
 
     const searchInput = document.getElementById("searchInput");
     searchInput.addEventListener("input", (e) => {
