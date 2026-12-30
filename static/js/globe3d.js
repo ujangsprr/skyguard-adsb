@@ -1,8 +1,8 @@
 /**
  * SkyGuard 3D Globe Engine (MapLibre GL JS v5 WebGL Globe Projection)
  * 100% free basemap tiles (Esri Dark/Light Gray Canvas, Esri Satellite, OSM) — zero API key.
- * Renders 3D volumetric FIR Indonesia airspace, 3D holographic Indonesia ID Box perimeter wall,
- * and 3D-shaded elevated aircraft (ground shadow + altitude-scaled halo + shaded 3D jet/heli sprite).
+ * Clean, refined 3D Globe presentation matching the 2D color palette with subtle depth,
+ * elegant curved FIR & Indonesia ID Box overlays, and crisp aircraft icons.
  */
 (() => {
   const TILE_SOURCES = {
@@ -44,14 +44,17 @@
   let hoverPopup = null;
   let eventsBound = false;
 
-  const GLOBE_PADDING = { top: 48, bottom: 68, left: 20, right: 20 };
+  // Balanced padding so the 3D Globe sits dead-center between top nav pills and bottom dock
+  const GLOBE_PADDING = { top: 32, bottom: 82, left: 16, right: 16 };
+  const DEFAULT_CENTER = [116.5, -3.5];
+  const DEFAULT_ZOOM = 2.25;
 
   /**
-   * Draws a 3D-shaded aircraft / helicopter sprite with soft floating ground shadow,
-   * lit/shaded fuselage bevel, cockpit highlight, and subtle rim light so it pops off the 3D globe.
+   * Draws crisp 2D-matched aircraft / helicopter icons with a subtle soft floating shadow
+   * so they keep the exact 2D aesthetic while feeling lightly elevated over the 3D globe.
    */
-  function makeAircraftIconCanvas(lightColor, darkColor, strokeColor, isHelo = false, isSelected = false) {
-    const size = 96;
+  function makeAircraftIconCanvas(fillColor, strokeColor, isHelo = false, isSelected = false) {
+    const size = 64;
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
@@ -60,126 +63,75 @@
     const cy = size / 2;
 
     if (isSelected) {
-      const gradHalo = ctx.createRadialGradient(cx, cy, 8, cx, cy, 42);
-      gradHalo.addColorStop(0, "rgba(250, 204, 21, 0.48)");
-      gradHalo.addColorStop(0.65, "rgba(250, 204, 21, 0.14)");
-      gradHalo.addColorStop(1, "rgba(250, 204, 21, 0)");
-      ctx.fillStyle = gradHalo;
       ctx.beginPath();
-      ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(250, 204, 21, 0.2)";
       ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(cx, cy, 34, 0, Math.PI * 2);
       ctx.strokeStyle = "#facc15";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.2;
       ctx.stroke();
     }
 
-    function traceJetPath(c) {
+    function traceJet(c) {
       c.beginPath();
-      c.moveTo(0, -30);
-      c.lineTo(5.5, -11);
-      c.lineTo(31, 4);
-      c.lineTo(31, 10);
-      c.lineTo(5.5, 4);
-      c.lineTo(4.5, 20);
-      c.lineTo(14, 27);
-      c.lineTo(14, 31);
-      c.lineTo(0, 27);
-      c.lineTo(-14, 31);
-      c.lineTo(-14, 27);
-      c.lineTo(-4.5, 20);
-      c.lineTo(-5.5, 4);
-      c.lineTo(-31, 10);
-      c.lineTo(-31, 4);
-      c.lineTo(-5.5, -11);
+      c.moveTo(0, -20);
+      c.lineTo(3.6, -7.5);
+      c.lineTo(20, 2.5);
+      c.lineTo(20, 6.2);
+      c.lineTo(3.6, 2.5);
+      c.lineTo(3, 13.5);
+      c.lineTo(9, 18);
+      c.lineTo(9, 20.5);
+      c.lineTo(0, 18);
+      c.lineTo(-9, 20.5);
+      c.lineTo(-9, 18);
+      c.lineTo(-3, 13.5);
+      c.lineTo(-3.6, 2.5);
+      c.lineTo(-20, 6.2);
+      c.lineTo(-20, 2.5);
+      c.lineTo(-3.6, -7.5);
       c.closePath();
     }
 
-    // 1. Floating drop-shadow (offset down-right to give 3D altitude depth)
-    ctx.save();
-    ctx.translate(cx + 5, cy + 8);
-    ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
-    ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
-    ctx.shadowBlur = 7;
-    if (isHelo) {
-      ctx.beginPath();
-      ctx.ellipse(0, 2, 8, 16, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      traceJetPath(ctx);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // 2. Main 3D shaded body
     ctx.save();
     ctx.translate(cx, cy);
+    // Subtle soft elevation shadow (light 3D nuance without looking heavy)
+    ctx.shadowColor = "rgba(2, 6, 23, 0.45)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetX = 1.5;
+    ctx.shadowOffsetY = 2.5;
 
-    const bodyGrad = ctx.createLinearGradient(-28, -24, 28, 24);
-    bodyGrad.addColorStop(0, lightColor);
-    bodyGrad.addColorStop(0.52, lightColor);
-    bodyGrad.addColorStop(1, darkColor);
+    ctx.fillStyle = fillColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 1.25;
+    ctx.lineJoin = "round";
 
     if (isHelo) {
-      // Helicopter fuselage with 3D specular highlight
-      ctx.fillStyle = bodyGrad;
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.ellipse(0, 2, 8.5, 16, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 1.5, 5.2, 10.5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-
-      // Tail boom
       ctx.beginPath();
-      ctx.moveTo(0, 17);
-      ctx.lineTo(0, 31);
-      ctx.moveTo(-7, 29);
-      ctx.lineTo(7, 29);
+      ctx.moveTo(0, 12);
+      ctx.lineTo(0, 20.5);
+      ctx.moveTo(-4.5, 19.5);
+      ctx.lineTo(4.5, 19.5);
       ctx.stroke();
 
-      // Translucent 3D rotor disc
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.85)";
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(0, 0, 24, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(-22, -16);
-      ctx.lineTo(22, 16);
-      ctx.moveTo(22, -16);
-      ctx.lineTo(-22, 16);
+      ctx.moveTo(-14, -10.5);
+      ctx.lineTo(14, 10.5);
+      ctx.moveTo(14, -10.5);
+      ctx.lineTo(-14, 10.5);
       ctx.stroke();
     } else {
-      // Swept-wing jet with 3D sunlit left/shaded right bevel
-      traceJetPath(ctx);
-      ctx.fillStyle = bodyGrad;
+      traceJet(ctx);
       ctx.fill();
-
-      // Darker shaded right-half bevel for crisp 3D depth
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
-      ctx.fillRect(0, -34, 36, 70);
-      // Specular fuselage ridge highlight
-      ctx.fillStyle = "rgba(255, 255, 255, 0.36)";
-      ctx.fillRect(-2, -26, 2.6, 48);
-      ctx.restore();
-
-      traceJetPath(ctx);
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 2;
-      ctx.lineJoin = "round";
+      ctx.shadowColor = "transparent";
       ctx.stroke();
-
-      // Cockpit canopy glint
-      ctx.beginPath();
-      ctx.ellipse(0, -14, 2.6, 5.5, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-      ctx.fill();
     }
 
     ctx.restore();
@@ -226,10 +178,10 @@
       version: 8,
       projection: { type: "globe" },
       sky: {
-        "sky-color": "#0b1930",
-        "horizon-color": "#1d4ed8",
+        "sky-color": "#091529",
+        "horizon-color": "#1e40af",
         "fog-color": "#0b1120",
-        "atmosphere-blend": 0.65
+        "atmosphere-blend": 0.45
       },
       sources,
       layers
@@ -245,8 +197,6 @@
       const cat = (f.category || "").toLowerCase();
       const isHelo = cat.includes("helo") || cat.includes("helicopter") || cat.includes("rotor") || cat.includes("drone");
       const altFt = f.alt_ft != null ? Math.max(0, Math.round(f.alt_ft)) : 0;
-      // Normalize altitude 0..45000ft -> 0..1 for 3D visual elevation scaling
-      const altNorm = Math.min(1, altFt / 45000);
 
       let icon = "sg-com";
       let color = "#38bdf8";
@@ -269,7 +219,6 @@
           callsign: f.callsign || f.icao24 || "UNKNOWN",
           model: f.desc || f.model || f.type || "",
           alt_ft: altFt,
-          alt_norm: altNorm,
           speed_kts: f.speed_kts != null ? Math.round(f.speed_kts) : 0,
           heading: Number.isFinite(f.heading) ? f.heading : 0,
           icon: icon,
@@ -297,42 +246,6 @@
               [box.west, box.north],
               [box.west, box.south]
             ]]
-          },
-          properties: {}
-        }
-      ]
-    };
-  }
-
-  /**
-   * Builds a hollow 3D perimeter wall ribbon around INDONESIA_OUTER_BOX so fill-extrusion
-   * renders a glowing 3D holographic radar fence rising off the Earth's surface!
-   */
-  function buildIndoBoxWallGeoJson(box) {
-    if (!box) return { type: "FeatureCollection", features: [] };
-    const t = 0.22; // wall thickness in degrees
-    const outer = [
-      [box.west, box.south],
-      [box.east, box.south],
-      [box.east, box.north],
-      [box.west, box.north],
-      [box.west, box.south]
-    ];
-    const inner = [
-      [box.west + t, box.south + t],
-      [box.west + t, box.north - t],
-      [box.east - t, box.north - t],
-      [box.east - t, box.south + t],
-      [box.west + t, box.south + t]
-    ];
-    return {
-      type: "FeatureCollection",
-      features: [
-        {
-          type: "Feature",
-          geometry: {
-            type: "Polygon",
-            coordinates: [outer, inner]
           },
           properties: {}
         }
@@ -380,7 +293,7 @@
         hoverPopup = new window.maplibregl.Popup({
           closeButton: false,
           closeOnClick: false,
-          offset: 14,
+          offset: 12,
           className: "globe3d-popup"
         });
       }
@@ -416,12 +329,12 @@
     if (!globeMap) return;
     isStyleReady = true;
 
-    // Register 3D-shaded aircraft sprites
+    // Register 2D-matched aircraft sprites with subtle elevation shadow
     const icons = [
-      ["sg-mil", makeAircraftIconCanvas("#ff5252", "#991b1b", "#ffffff", false, false)],
-      ["sg-com", makeAircraftIconCanvas("#60a5fa", "#0284c7", "#ffffff", false, false)],
-      ["sg-helo", makeAircraftIconCanvas("#d8b4fe", "#7e22ce", "#ffffff", true, false)],
-      ["sg-selected", makeAircraftIconCanvas("#fde047", "#ca8a04", "#713f12", false, true)]
+      ["sg-mil", makeAircraftIconCanvas("#ef4444", "#ffffff", false, false)],
+      ["sg-com", makeAircraftIconCanvas("#38bdf8", "#0c4a6e", false, false)],
+      ["sg-helo", makeAircraftIconCanvas("#c084fc", "#ffffff", true, false)],
+      ["sg-selected", makeAircraftIconCanvas("#facc15", "#713f12", false, true)]
     ];
     icons.forEach(([name, img]) => {
       try {
@@ -431,7 +344,7 @@
       } catch (e) {}
     });
 
-    // 1. 3D Volumetric FIR Indonesia Airspace (Extruded 3D Volume + Outer Glow + Crisp Top Border)
+    // 1. Refined FIR Indonesia Airspace (whisper-light tint + soft glow + crisp dashed border)
     const firVis = pendingState.firVisible ? "visible" : "none";
     if (!globeMap.getSource("fir-source")) {
       globeMap.addSource("fir-source", {
@@ -439,17 +352,15 @@
         data: pendingState.firGeoJson || { type: "FeatureCollection", features: [] }
       });
     }
-    if (!globeMap.getLayer("fir-3d-volume")) {
+    if (!globeMap.getLayer("fir-fill-layer")) {
       globeMap.addLayer({
-        id: "fir-3d-volume",
-        type: "fill-extrusion",
+        id: "fir-fill-layer",
+        type: "fill",
         source: "fir-source",
         layout: { visibility: firVis },
         paint: {
-          "fill-extrusion-color": "#f97316",
-          "fill-extrusion-height": 42000,
-          "fill-extrusion-base": 0,
-          "fill-extrusion-opacity": 0.14
+          "fill-color": "#f97316",
+          "fill-opacity": 0.035
         }
       });
     }
@@ -461,9 +372,9 @@
         layout: { visibility: firVis },
         paint: {
           "line-color": "#f97316",
-          "line-width": 7,
-          "line-blur": 5,
-          "line-opacity": 0.38
+          "line-width": 4.5,
+          "line-blur": 3.5,
+          "line-opacity": 0.22
         }
       });
     }
@@ -474,15 +385,15 @@
         source: "fir-source",
         layout: { visibility: firVis },
         paint: {
-          "line-color": "#fb923c",
-          "line-width": 2.2,
-          "line-opacity": 0.92,
-          "line-dasharray": [4, 3]
+          "line-color": "#f97316",
+          "line-width": 1.65,
+          "line-opacity": 0.88,
+          "line-dasharray": [5, 4]
         }
       });
     }
 
-    // 2. 3D Holographic Indonesia Outer Perimeter Box (3D Extruded Fence Wall + Glow + Top Line)
+    // 2. Refined Indonesia 3° Outer Box (elegant soft glow + crisp dashed perimeter — no blocky wall)
     const boxVis = pendingState.indoBoxVisible ? "visible" : "none";
     if (!globeMap.getSource("indobox-source")) {
       globeMap.addSource("indobox-source", {
@@ -490,23 +401,15 @@
         data: buildIndoBoxGeoJson(pendingState.indoBox)
       });
     }
-    if (!globeMap.getSource("indobox-wall-source")) {
-      globeMap.addSource("indobox-wall-source", {
-        type: "geojson",
-        data: buildIndoBoxWallGeoJson(pendingState.indoBox)
-      });
-    }
-    if (!globeMap.getLayer("indobox-3d-wall")) {
+    if (!globeMap.getLayer("indobox-fill-layer")) {
       globeMap.addLayer({
-        id: "indobox-3d-wall",
-        type: "fill-extrusion",
-        source: "indobox-wall-source",
+        id: "indobox-fill-layer",
+        type: "fill",
+        source: "indobox-source",
         layout: { visibility: boxVis },
         paint: {
-          "fill-extrusion-color": "#10b981",
-          "fill-extrusion-height": 68000,
-          "fill-extrusion-base": 0,
-          "fill-extrusion-opacity": 0.32
+          "fill-color": "#10b981",
+          "fill-opacity": 0.02
         }
       });
     }
@@ -518,9 +421,9 @@
         layout: { visibility: boxVis },
         paint: {
           "line-color": "#10b981",
-          "line-width": 8,
-          "line-blur": 6,
-          "line-opacity": 0.36
+          "line-width": 4.5,
+          "line-blur": 3.5,
+          "line-opacity": 0.22
         }
       });
     }
@@ -531,15 +434,15 @@
         source: "indobox-source",
         layout: { visibility: boxVis },
         paint: {
-          "line-color": "#34d399",
-          "line-width": 2.2,
-          "line-opacity": 0.92,
-          "line-dasharray": [5, 3]
+          "line-color": "#10b981",
+          "line-width": 1.75,
+          "line-opacity": 0.88,
+          "line-dasharray": [6, 4]
         }
       });
     }
 
-    // 3. Selected Aircraft Trail (Glowing 3D Arc)
+    // 3. Selected Aircraft Trail (clean soft glow + dashed line)
     if (!globeMap.getSource("trail-source")) {
       globeMap.addSource("trail-source", {
         type: "geojson",
@@ -553,9 +456,9 @@
         source: "trail-source",
         paint: {
           "line-color": "#38bdf8",
-          "line-width": 7,
-          "line-blur": 5,
-          "line-opacity": 0.35
+          "line-width": 5,
+          "line-blur": 4,
+          "line-opacity": 0.28
         }
       });
     }
@@ -566,14 +469,14 @@
         source: "trail-source",
         paint: {
           "line-color": "#7dd3fc",
-          "line-width": 2.4,
-          "line-opacity": 0.95,
+          "line-width": 2.0,
+          "line-opacity": 0.92,
           "line-dasharray": [3, 2]
         }
       });
     }
 
-    // 4. 3D Elevated Aircraft: Ground Shadow + Altitude Halo + Shaded 3D Aircraft Sprite
+    // 4. Aircraft Markers (2D-matched colors + subtle halo + crisp rotated sprite)
     const flightData = buildFlightsGeoJson(pendingState.flights, pendingState.selectedIcao);
     if (!globeMap.getSource("flights-source")) {
       globeMap.addSource("flights-source", {
@@ -584,26 +487,6 @@
       globeMap.getSource("flights-source").setData(flightData);
     }
 
-    if (!globeMap.getLayer("flights-ground-shadow")) {
-      globeMap.addLayer({
-        id: "flights-ground-shadow",
-        type: "circle",
-        source: "flights-source",
-        paint: {
-          "circle-radius": [
-            "interpolate", ["linear"], ["zoom"],
-            1, 2.5,
-            4, 5.5,
-            7, 8.5
-          ],
-          "circle-color": "#020617",
-          "circle-opacity": 0.42,
-          "circle-blur": 0.7,
-          "circle-translate": [3, 6]
-        }
-      });
-    }
-
     if (!globeMap.getLayer("flights-circle-layer")) {
       globeMap.addLayer({
         id: "flights-circle-layer",
@@ -612,16 +495,13 @@
         paint: {
           "circle-radius": [
             "interpolate", ["linear"], ["zoom"],
-            1, 3.8,
-            3, 5.5,
-            6, 7.5
+            1, 3.0,
+            3, 4.2,
+            6, 5.5
           ],
           "circle-color": ["get", "color"],
-          "circle-opacity": 0.34,
-          "circle-blur": 0.45,
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 0.7,
-          "circle-stroke-opacity": 0.65
+          "circle-opacity": 0.26,
+          "circle-blur": 0.4
         }
       });
     }
@@ -635,9 +515,9 @@
           "icon-image": ["get", "icon"],
           "icon-size": [
             "interpolate", ["linear"], ["zoom"],
-            1.2, 0.38,
-            3.5, 0.58,
-            7, 0.82
+            1.2, 0.52,
+            3.5, 0.72,
+            7, 0.95
           ],
           "icon-rotate": ["get", "heading"],
           "icon-rotation-alignment": "map",
@@ -672,9 +552,9 @@
     globeMap = new window.maplibregl.Map({
       container: containerId,
       style: buildStyle(currentBasemap),
-      center: [116.5, -2.5],
-      zoom: 2.35,
-      pitch: 14,
+      center: DEFAULT_CENTER,
+      zoom: DEFAULT_ZOOM,
+      pitch: 0,
       bearing: 0,
       antialias: true,
       attributionControl: false
@@ -685,13 +565,12 @@
     globeMap.on("style.load", setupOverlayLayers);
     globeMap.on("load", () => {
       if (!isStyleReady) setupOverlayLayers();
-      globeMap.easeTo({
-        center: [116.5, -2.5],
-        zoom: 2.35,
-        pitch: 14,
+      globeMap.jumpTo({
+        center: DEFAULT_CENTER,
+        zoom: DEFAULT_ZOOM,
+        pitch: 0,
         bearing: 0,
-        padding: GLOBE_PADDING,
-        duration: 400
+        padding: GLOBE_PADDING
       });
       setFlights(pendingState.flights, pendingState.selectedIcao);
     });
@@ -709,12 +588,12 @@
       return;
     }
 
-    // Swap raster basemap layers in-place BEFORE 3D overlay layers so flights, 3D FIR,
-    // 3D Indonesia Box, trail, and aircraft sprites NEVER disappear on theme switch!
+    // Swap raster basemap layers in-place BEFORE overlay layers so flights, FIR,
+    // Indonesia Box, trail, and aircraft sprites NEVER disappear on theme switch!
     const src = TILE_SOURCES[key];
-    const beforeId = globeMap.getLayer("fir-3d-volume")
-      ? "fir-3d-volume"
-      : (globeMap.getLayer("flights-ground-shadow") ? "flights-ground-shadow" : undefined);
+    const beforeId = globeMap.getLayer("fir-fill-layer")
+      ? "fir-fill-layer"
+      : (globeMap.getLayer("flights-circle-layer") ? "flights-circle-layer" : undefined);
 
     if (globeMap.getLayer("ref-raster-layer")) globeMap.removeLayer("ref-raster-layer");
     if (globeMap.getSource("ref-raster")) globeMap.removeSource("ref-raster");
@@ -765,7 +644,7 @@
     if (!globeMap || !isStyleReady) return;
     const src = globeMap.getSource("fir-source");
     if (src && pendingState.firGeoJson) src.setData(pendingState.firGeoJson);
-    setLayerVis("fir-3d-volume", pendingState.firVisible);
+    setLayerVis("fir-fill-layer", pendingState.firVisible);
     setLayerVis("fir-glow-layer", pendingState.firVisible);
     setLayerVis("fir-line-layer", pendingState.firVisible);
   }
@@ -776,9 +655,7 @@
     if (!globeMap || !isStyleReady) return;
     const src = globeMap.getSource("indobox-source");
     if (src && pendingState.indoBox) src.setData(buildIndoBoxGeoJson(pendingState.indoBox));
-    const wallSrc = globeMap.getSource("indobox-wall-source");
-    if (wallSrc && pendingState.indoBox) wallSrc.setData(buildIndoBoxWallGeoJson(pendingState.indoBox));
-    setLayerVis("indobox-3d-wall", pendingState.indoBoxVisible);
+    setLayerVis("indobox-fill-layer", pendingState.indoBoxVisible);
     setLayerVis("indobox-glow-layer", pendingState.indoBoxVisible);
     setLayerVis("indobox-line-layer", pendingState.indoBoxVisible);
   }
@@ -806,12 +683,12 @@
   function fitIndonesia() {
     if (!globeMap) return;
     globeMap.flyTo({
-      center: [116.5, -2.5],
-      zoom: 2.35,
-      pitch: 14,
+      center: DEFAULT_CENTER,
+      zoom: DEFAULT_ZOOM,
+      pitch: 0,
       bearing: 0,
       padding: GLOBE_PADDING,
-      duration: 950,
+      duration: 850,
       essential: true
     });
   }
