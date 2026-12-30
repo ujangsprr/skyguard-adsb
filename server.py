@@ -1979,11 +1979,9 @@ def apply_flight_query_filters(flights, query_params):
 class IndonesianNewsService:
     """
     Indonesian Aviation & Disaster News Service.
-    Integrates with Indonesian Online News API (RapidAPI: indonesian-news3.p.rapidapi.com).
-    Provides search, detail, 10-minute cache, and authentic Indonesian fallback news.
+    Fetches live Indonesian news via Google News Indonesia RSS and resolves
+    redirect links directly to original publisher URLs with in-memory caching.
     """
-    RAPIDAPI_HOST = "indonesian-news3.p.rapidapi.com"
-    BASE_URL = "https://indonesian-news3.p.rapidapi.com"
 
     DEFAULT_QUERIES = {
         "all": "(kecelakaan pesawat OR pesawat jatuh OR helikopter jatuh OR gempa bumi OR erupsi gunung OR banjir bandang) indonesia when:14d",
@@ -2017,138 +2015,13 @@ class IndonesianNewsService:
         "florida", "washington", "new york", "london", "paris", "moskow", "tokyo"
     )
 
-    FALLBACK_ARTICLES = [
-        {
-            "id": "sg-art-01",
-            "category": "plane",
-            "title": "Pesawat Latih Tecnam P2006T Mendarat Darurat di BSD Tangerang Selatan, KNKT Turunkan Tim",
-            "summary": "Komite Nasional Keselamatan Transportasi (KNKT) menerjunkan tim investigator guna mendalami penyebab pendaratan darurat sebuah pesawat latih ringan di kawasan lapangan terbuka Serpong.",
-            "content": "TANGERANG SELATAN — Komite Nasional Keselamatan Transportasi (KNKT) bergerak cepat menurunkan tim investigator menuju lokasi insiden pendaratan darurat (forced landing) pesawat latih jenis Tecnam P2006T di kawasan BSD, Tangerang Selatan.\n\nKetua Investigator Penerbangan KNKT menyampaikan bahwa kedua penerbang dalam kondisi selamat dan saat ini tengah menjalani pemeriksaan medis rutin. 'Kami telah mengamankan parameter instrumen pesawat dan meminta rekaman komunikasi radio ATC Jakarta Radar untuk mendalami kendala teknis pada sistem propulsi mesin kiri,' jelasnya.\n\nAirNav Indonesia Cabang Bandara Soekarno-Hatta menegaskan bahwa insiden ini tidak berdampak pada alur lalu lintas penerbangan komersial internasional maupun domestik di Terminal 1, 2, dan 3.",
-            "published_date": "09 Nov 2026 11:30",
-            "published_date_utc": "2026-11-09T04:30:00Z",
-            "media": "Antara News",
-            "url": "https://www.antaranews.com/berita/4089912/knkt-investigasi-pesawat-latih-jatuh-di-bsd",
-            "is_recent": True
-        },
-        {
-            "id": "sg-art-02",
-            "category": "plane",
-            "title": "Pesawat Kargo Perintis Caravan Tergelincir di Bandara Aminggaru Ilaga Papua Tengah",
-            "summary": "Pesawat kargo pembawa bahan sembako tergelincir keluar ujung landasan pacu saat mendarat dalam kondisi runway licin akibat hujan deras di Ilaga.",
-            "content": "JAYAPURA — Pesawat kargo perintis jenis Cessna Grand Caravan dilaporkan tergelincir (runway excursion) sejauh 15 meter dari bahu landasan pacu di Bandara Aminggaru Ilaga, Kabupaten Puncak, Papua Tengah.\n\nKapolres Puncak mengonfirmasi pilot dan kopilot berhasil keluar tanpa luka serius. 'Pesawat mengangkut muatan sembako dari Timika. Ketika menyentuh landasan pada pukul 08.45 WIT, kondisi cuaca di kawasan pegunungan sedang berkabut disertai rintik hujan lebat sehingga permukaan landasan menjadi sangat licin,' ungkapnya.\n\nTim gabungan TNI-Polri dan petugas bandara langsung mengevakuasi badan pesawat guna membuka kembali akses penerbangan logistik untuk masyarakat pedalaman Papua.",
-            "published_date": "09 Nov 2026 09:15",
-            "published_date_utc": "2026-11-09T02:15:00Z",
-            "media": "Detikcom",
-            "url": "https://news.detik.com/berita/d-7348911/pesawat-kargo-smart-air-tergelincir-di-ilaga-papua",
-            "is_recent": True
-        },
-        {
-            "id": "sg-art-03",
-            "category": "plane",
-            "title": "AirNav Indonesia Terbitkan NOTAM Penutupan Jalur Udara Akibat Sebaran Abu Vulkanik",
-            "summary": "AirNav Indonesia menerbitkan Notice to Airmen (NOTAM) pengalihan jalur jelajah pesawat untuk rute timur menyusul lontaran debu vulkanik setinggi FL180.",
-            "content": "JAKARTA — Lembaga Penyelenggara Pelayanan Navigasi Penerbangan Indonesia (AirNav Indonesia) menerbitkan Notice to Airmen (NOTAM) peringatan navigasi keselamatan udara di sektor FIR Ujung Pandang.\n\nPeringatan ini dirilis menyusul pantauan sensor satelit cuaca BMKG dan Darwin Volcanic Ash Advisory Centre (VAAC) yang mendeteksi pergerakan partikel debu silika vulkanik di koridor udara ketinggian 18.000 hingga 25.000 kaki (FL180 - FL250).\n\n'Seluruh maskapai penerbangan rute domestik dan overflying internasional diinstruksikan mengambil jalur deviasi sisi utara untuk mencegah abrasi pada turbin mesin jet pesawat,' papar Corporate Secretary AirNav Indonesia.",
-            "published_date": "08 Nov 2026 15:40",
-            "published_date_utc": "2026-11-08T08:40:00Z",
-            "media": "Kompas.com",
-            "url": "https://nasional.kompas.com/read/2024/11/04/airnav-terbitkan-notam-abu-vulkanik",
-            "is_recent": True
-        },
-        {
-            "id": "sg-art-04",
-            "category": "helo",
-            "title": "Helikopter Basarnas Evakuasi 8 Pekerja Terjebak Longsor di Tebing Pegunungan Luwu",
-            "summary": "Helikopter Dauphin HR 3604 milik Badan Nasional Pencarian dan Pertolongan (Basarnas) berhasil menuntaskan misi heli-hoisting penyelamatan dramatis di Luwu.",
-            "content": "MAKASSAR — Operasi Search and Rescue (SAR) udara gabungan Basarnas sukses mengevakuasi 8 pekerja yang terisolir akibat guguran tebing batu dan tanah longsor di pedalaman pegunungan Luwu, Sulawesi Selatan.\n\nEvakuasi dilakukan menggunakan teknik hoisting winch dari helikopter Dauphin AS365 N3+ karena kondisi kontur jurang yang terjal tidak memungkinkan pendaratan darat. Kepala Kantor SAR Makassar menyatakan seluruh korban tiba di posko induk dalam kondisi stabil dan segera mendapatkan penanganan medis pertama.\n\n'Tantangan utama misi heli ini adalah hembusan angin lembah yang sangat kencang dan formasi awan cumuliform yang cepat berubah di ketinggian 4.500 kaki,' ungkap pilot heli Basarnas.",
-            "published_date": "09 Nov 2026 13:40",
-            "published_date_utc": "2026-11-09T06:40:00Z",
-            "media": "CNN Indonesia",
-            "url": "https://www.cnnindonesia.com/nasional/20240506-heli-basarnas-evakuasi-korban-longsor-luwu",
-            "is_recent": True
-        },
-        {
-            "id": "sg-art-05",
-            "category": "helo",
-            "title": "Helikopter Bell 412 TNI AD Lakukan Pendaratan Pencegahan Karena Cuaca Ekstrem di Malinau",
-            "summary": "Kru helikopter taktis Penerbad TNI AD memutuskan precautionary landing di helipad pos perbatasan terdekat demi memastikan keamanan kru dan penumpang.",
-            "content": "MALINAU — Helikopter jenis Bell 412 EP milik Pusat Penerbangan Angkatan Darat (Penerbad) TNI AD yang tengah melaksanakan misi logistik pengamanan perbatasan RI-Malaysia berhasil melakukan precautionary landing dengan aman di sebuah helipad darurat Pos Apau Ping, Kabupaten Malinau, Kalimantan Utara.\n\nKepala Penerangan Kodam menjelaskan langkah pendaratan pencegahan tersebut diambil sesuai Standard Operating Procedure (SOP) militer ketika pilot menjumpai visibilitas yang turun drastis di bawah 500 meter akibat kabut tebal pegunungan dan hujan angin.\n\nKondisi kru pilot dan teknisi seluruhnya dalam keadaan aman tanpa ada kerusakan struktural sedikit pun pada badan helikopter.",
-            "published_date": "08 Nov 2026 14:25",
-            "published_date_utc": "2026-11-08T07:25:00Z",
-            "media": "Antara News",
-            "url": "https://kaltara.antaranews.com/berita/512993/helikopter-bell-412-tni-ad-mendarat-darurat-di-malinau",
-            "is_recent": True
-        },
-        {
-            "id": "sg-art-06",
-            "category": "helo",
-            "title": "BNPB Terjunkan 4 Helikopter Water Bombing Tambahan Atasi Titik Api Karhutla di Riau dan Sumsel",
-            "summary": "Satuan Tugas Kebakaran Hutan dan Lahan (Satgas Karhutla) memperkuat operasi pemadaman udara dengan armada helikopter sekelas Kamov Ka-32 dan Mi-8.",
-            "content": "PEKANBARU — Badan Nasional Penanggulangan Bencana (BNPB) mengerahkan empat unit helikopter pemadam (water bombing) tambahan ke wilayah Riau dan Sumatera Selatan guna memadamkan kobaran api di lahan gambut yang sulit dijangkau kendaraan darat.\n\nSetiap helikopter mampu membawa kantong air (Bambi bucket) berkapasitas 4.000 liter dalam sekali sorti pengeboman air. Langkah ini krusial untuk mencegah timbulnya kabut asap pekat yang berpotensi menurunkan jarak pandang operasional di Bandara Sultan Syarif Kasim II Pekanbaru dan Bandara Sultan Mahmud Badaruddin II Palembang.",
-            "published_date": "07 Nov 2026 16:50",
-            "published_date_utc": "2026-11-07T09:50:00Z",
-            "media": "Detikcom",
-            "url": "https://news.detik.com/berita/d-7012391/bnpb-kerahkan-helikopter-water-bombing-karhutla-riau",
-            "is_recent": False
-        },
-        {
-            "id": "sg-art-07",
-            "category": "disaster",
-            "title": "Erupsi Gunung Lewotobi Laki-laki Lontarkan Kolom Abu 5.000 Meter, Bandara Frans Seda Ditutup",
-            "summary": "Pusat Vulkanologi dan Mitigasi Bencana Geologi (PVMBG) menetapkan status Level IV (Awas). Otoritas Bandara Frans Seda Maumere menutup operasional demi keselamatan rute.",
-            "content": "FLORES TIMUR — Gunung Lewotobi Laki-laki di Kabupaten Flores Timur, Nusa Tenggara Timur, kembali mengalami erupsi eksplosif dahsyat dengan tinggi kolom abu vulkanik mencapai lebih dari 5.000 meter di atas puncak kawah.\n\nOtoritas Bandara Internasional Frans Seda di Maumere dan Bandara Gewayantana di Larantuka mengumumkan penghentian sementara seluruh jadwal penerbangan komersial hingga batas waktu yang belum ditentukan setelah tes kertas (paper test) membuktikan adanya endapan debu vulkanik di area landasan.\n\nPVMBG mengimbau masyarakat, wisatawan, serta otoritas penerbangan untuk tidak melakukan aktivitas dalam radius 7 kilometer dari pusat kawah demi menghindari paparan material pijar dan awan panas.",
-            "published_date": "09 Nov 2026 12:10",
-            "published_date_utc": "2026-11-09T05:10:00Z",
-            "media": "Antara News",
-            "url": "https://www.antaranews.com/berita/4442115/bandara-frans-seda-ditutup-imbas-erupsi-gunung-lewotobi",
-            "is_recent": True
-        },
-        {
-            "id": "sg-art-08",
-            "category": "disaster",
-            "title": "BMKG Deteksi Gempa Tektonik M 6.1 Guncang Barat Daya Manokwari Papua Barat",
-            "summary": "Gempa bumi tektonik berpusat di laut kedalaman 18 km tidak berpotensi tsunami. Sistem navigasi dan radar penerbangan Bandara Rendani beroperasi normal.",
-            "content": "MANOKWARI — Badan Meteorologi, Klimatologi, dan Geofisika (BMKG) mencatat gempa bumi tektonik berkekuatan magnitudo 6,1 mengguncang wilayah barat daya Manokwari, Papua Barat pada kedalaman hiposenter 18 kilometer.\n\nHasil analisis pemodelan BMKG memastikan guncangan gempa bumi ini tidak memicu ancaman gelombang tsunami. Tim teknisi navigasi udara Bandara Rendani Manokwari langsung melakukan inspeksi fisik landasan pacu (runway check) dan fasilitas menara ATC.\n\n'Seluruh infrastruktur runway, navigational aids, serta pasokan daya listrik cadangan dalam kondisi prima dan aman untuk operasional penerbangan perintis maupun jet komersial,' lapor kepala bandara setempat.",
-            "published_date": "09 Nov 2026 08:20",
-            "published_date_utc": "2026-11-09T01:20:00Z",
-            "media": "BMKG Indonesia",
-            "url": "https://www.bmkg.go.id/gempabumi/gempabumi-dirasakan.bmkg",
-            "is_recent": True
-        },
-        {
-            "id": "sg-art-09",
-            "category": "disaster",
-            "title": "Banjir Bandang Terjang Wilayah Sumatera Barat, BNPB Siagakan Jalur Logistik Udara",
-            "summary": "Curah hujan lebat di kawasan lereng Gunung Marapi memicu luapan sungai dan banjir lahar dingin yang memutus jalan penghubung Padang - Bukittinggi.",
-            "content": "PADANG — Banjir bandang disertai material lumpur dan bebatuan besar melanda pemukiman warga di Kabupaten Agam dan Tanah Datar, Sumatera Barat, setelah hujan deras dengan intensitas ekstrem mengguyur wilayah hulu sepanjang sore hingga malam.\n\nBencana ini menyebabkan putusnya jalur vital transportasi darat Lembah Anai yang menghubungkan Kota Padang dengan Bukittinggi. Menanggapi kondisi darurat ini, BNPB bersama Lanud Sutan Sjahrir menyiapkan helikopter angkut militer Super Puma guna mengedrop bantuan tenda pengungsian, obat-obatan, dan genset ke kantong-kantong warga yang terisolasi.",
-            "published_date": "08 Nov 2026 19:15",
-            "published_date_utc": "2026-11-08T12:15:00Z",
-            "media": "Kompas.com",
-            "url": "https://regional.kompas.com/read/2024/05/12/banjir-bandang-lahar-dingin-marapi-jalur-udara",
-            "is_recent": True
-        },
-        {
-            "id": "sg-art-10",
-            "category": "disaster",
-            "title": "BMKG Terbitkan Peringatan Dini Cuaca Ekstrem Awan Cumulonimbus di Perlintasan Udara Jawa - Bali",
-            "summary": "Maskapai penerbangan domestik dan internasional diminta meningkatkan kewaspadaan terhadap ancaman severe turbulence dan wind shear di koridor selatan Jawa.",
-            "content": "JAKARTA — Kedeputian Bidang Meteorologi BMKG mengeluarkan peringatan dini (SIGMET) kepada seluruh operator penerbangan terkait pembentukan gugus awan Cumulonimbus (CB) berdaya tumbuh tinggi di sepanjang koridor udara Jawa, Selat Bali, hingga Samudra Hindia.\n\nAwan CB diperkirakan memiliki puncak ketinggian (cloud top) melampaui FL420 (42.000 kaki), berpotensi memicu guncangan turbulensi hebat (severe turbulence), akumulasi es pada badan pesawat (aircraft icing), dan sambaran petir.\n\nOtoritas pengatur lalu lintas udara (Air Traffic Flow Management) telah menyusun rute alternatif deviasi lateral guna memastikan keselamatan penerbangan penumpang maupun kargo.",
-            "published_date": "08 Nov 2026 10:40",
-            "published_date_utc": "2026-11-08T03:40:00Z",
-            "media": "CNN Indonesia",
-            "url": "https://www.cnnindonesia.com/teknologi/bmkg-peringatan-dini-awan-cumulonimbus-jalur-penerbangan",
-            "is_recent": True
-        }
-    ]
-
-    def __init__(self, creds_path):
+    def __init__(self, creds_path=None):
         self.creds_path = creds_path
-        self.api_key = os.environ.get("RAPIDAPI_KEY", "").strip()
         self.cache = {}
         self.detail_cache = {}
         self.resolved_url_cache = {}
         self.cache_ttl = 600  # 10 minutes cache
         self.lock = threading.Lock()
-        self.load_key_from_creds()
 
     def _resolve_google_news_url(self, url):
         """Resolve a news.google.com/rss/articles/... redirect link to the original publisher URL."""
@@ -2229,39 +2102,6 @@ class IndonesianNewsService:
                 break
 
         return url
-
-    def load_key_from_creds(self):
-        if not self.api_key and os.path.exists(self.creds_path):
-            try:
-                with open(self.creds_path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    self.api_key = data.get("rapidApiKey", "").strip()
-                    if self.api_key:
-                        print("[NEWS] RapidAPI key loaded successfully from credentials.json")
-            except Exception as e:
-                print(f"[NEWS WARN] Could not read rapidApiKey: {e}")
-
-    def save_api_key(self, new_key):
-        with self.lock:
-            self.api_key = (new_key or "").strip()
-            data = {}
-            if os.path.exists(self.creds_path):
-                try:
-                    with open(self.creds_path, "r", encoding="utf-8") as f:
-                        data = json.load(f)
-                except Exception:
-                    pass
-            data["rapidApiKey"] = self.api_key
-            try:
-                with open(self.creds_path, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=4)
-                self.cache.clear()
-                self.detail_cache.clear()
-                print(f"[NEWS] RapidAPI key updated (Key length: {len(self.api_key)})")
-                return True
-            except Exception as e:
-                print(f"[NEWS ERROR] Failed to save rapidApiKey: {e}")
-                return False
 
     def _fetch_google_news_rss_items(self, search_query, category="all"):
         """Fetch and parse raw RSS items for a single Google News Indonesia query."""
@@ -2487,7 +2327,7 @@ class IndonesianNewsService:
                     if (now - ts) < self.cache_ttl:
                         return cached_data
 
-        # 1. Primary Live Engine: Google News Indonesia RSS (Real-Time, Free, No API Key Required)
+        # Live Engine: Google News Indonesia RSS (Real-Time, Free, Direct Publisher URLs)
         try:
             rss_data = self._fetch_google_news_rss(search_query, category=category, page=page, per_page=per_page)
             if rss_data.get("data", {}).get("articles"):
@@ -2495,35 +2335,29 @@ class IndonesianNewsService:
                     self.cache[cache_key] = (now, rss_data)
                 return rss_data
         except Exception as e:
-            print(f"[NEWS RSS WARN] Google News RSS fetch error ({e}). Trying fallback...")
+            print(f"[NEWS RSS WARN] Google News RSS fetch error ({e}).")
 
-        # 2. Secondary fallback: RapidAPI if key configured
-        if self.api_key:
-            url = f"{self.BASE_URL}/api/search?{urllib.parse.urlencode({'query': search_query, 'page': page, 'per_page': per_page})}"
-            req = urllib.request.Request(
-                url,
-                headers={
-                    "Accept": "application/json",
-                    "x-rapidapi-host": self.RAPIDAPI_HOST,
-                    "x-rapidapi-key": self.api_key,
-                    "User-Agent": "SkyGuard-Sentinel/2.0"
+        # Return stale live cache if available rather than failing hard
+        with self.lock:
+            if cache_key in self.cache:
+                return self.cache[cache_key][1]
+
+        return {
+            "status": "success",
+            "is_fallback": False,
+            "source": "google_news_rss",
+            "fetched_at_wib": datetime.datetime.now(WIB_TZ).strftime("%H:%M WIB"),
+            "data": {
+                "articles": [],
+                "pagination": {
+                    "current_page": page,
+                    "per_page": per_page,
+                    "total": 0,
+                    "total_pages": 1,
+                    "has_more": False
                 }
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=12, context=_SSL_CTX) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    if data.get("status") == "success":
-                        data["is_fallback"] = False
-                        data["source"] = "rapidapi"
-                        data["api_key_configured"] = True
-                        with self.lock:
-                            self.cache[cache_key] = (now, data)
-                        return data
-            except Exception as e:
-                print(f"[NEWS API FALLBACK WARN] {e}")
-
-        # 3. Offline backup feed
-        return self._get_fallback_news(category=category, query=query, page=page, per_page=per_page, reason="offline_fallback")
+            }
+        }
 
     def get_article_detail(self, article_id):
         if not article_id:
@@ -2536,78 +2370,7 @@ class IndonesianNewsService:
                 if (now - ts) < 3600:
                     return cached_data
 
-        # Check fallback data first if ID matches fallback articles
-        for art in self.FALLBACK_ARTICLES:
-            if art["id"] == article_id:
-                res = {
-                    "status": "success",
-                    "is_fallback": True,
-                    "data": {
-                        "articles": [art]
-                    }
-                }
-                return res
-
-        if not self.api_key:
-            return {"status": "error", "message": "RapidAPI key belum diatur."}
-
-        url = f"{self.BASE_URL}/api/articles/detail?id={urllib.parse.quote(article_id)}"
-        req = urllib.request.Request(
-            url,
-            headers={
-                "Accept": "application/json",
-                "x-rapidapi-host": self.RAPIDAPI_HOST,
-                "x-rapidapi-key": self.api_key,
-                "User-Agent": "SkyGuard-Sentinel/2.0"
-            }
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=12, context=_SSL_CTX) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                with self.lock:
-                    self.detail_cache[article_id] = (now, data)
-                return data
-        except Exception as e:
-            return {"status": "error", "message": str(e)}
-
-    def _get_fallback_news(self, category="all", query=None, page=1, per_page=10, reason="missing_key"):
-        articles = list(self.FALLBACK_ARTICLES)
-        if category in ("plane", "helo", "disaster"):
-            articles = [a for a in articles if a["category"] == category]
-
-        if query and query.strip():
-            q_terms = [w.lower() for w in query.strip().split() if len(w) > 2]
-            if q_terms:
-                def matches(a):
-                    blob = f"{a['title']} {a['summary']} {a['content']}".lower()
-                    return any(t in blob for t in q_terms)
-                filtered = [a for a in articles if matches(a)]
-                if filtered:
-                    articles = filtered
-
-        total = len(articles)
-        start_idx = max(0, (page - 1) * per_page)
-        end_idx = start_idx + per_page
-        sliced = articles[start_idx:end_idx]
-
-        total_pages = max(1, math.ceil(total / per_page)) if per_page > 0 else 1
-
-        return {
-            "status": "success",
-            "is_fallback": True,
-            "api_key_configured": bool(self.api_key),
-            "fallback_reason": reason,
-            "data": {
-                "articles": sliced,
-                "pagination": {
-                    "current_page": page,
-                    "per_page": per_page,
-                    "total": total,
-                    "total_pages": total_pages,
-                    "has_more": (page < total_pages)
-                }
-            }
-        }
+        return {"status": "error", "message": "Artikel tidak ditemukan di cache."}
 
 class MilitaryRadarHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -2826,14 +2589,6 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
             self._send_json(result)
             return
 
-        elif path == "/api/news/config":
-            self._send_json({
-                "status": "success",
-                "has_key": bool(news_service.api_key),
-                "masked_key": f"{news_service.api_key[:4]}...{news_service.api_key[-4:]}" if len(news_service.api_key) > 8 else ("Active" if news_service.api_key else "")
-            })
-            return
-
         elif path == "/api/pushbuild/config":
             pb = flight_service.pushbuild
             self._send_json({
@@ -2890,21 +2645,6 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
                 notes = payload.get("notes", "")
                 ok = db_manager.set_custom_aircraft(icao, priority=priority, tag=tag, notes=notes)
                 self._send_json({"status": "success" if ok else "error", "icao24": icao})
-            except Exception as e:
-                self._send_json({"status": "error", "message": str(e)}, 400)
-            return
-        elif self.path == "/api/news/config":
-            try:
-                content_length = int(self.headers.get("Content-Length", 0))
-                body = self.rfile.read(content_length)
-                payload = json.loads(body.decode("utf-8")) if body else {}
-                new_key = payload.get("apiKey", "")
-                ok = news_service.save_api_key(new_key)
-                self._send_json({
-                    "status": "success" if ok else "error",
-                    "has_key": bool(news_service.api_key),
-                    "message": "RapidAPI key berhasil disimpan." if ok else "Gagal menyimpan RapidAPI key."
-                })
             except Exception as e:
                 self._send_json({"status": "error", "message": str(e)}, 400)
             return

@@ -1,11 +1,10 @@
 (() => {
-  function setup({ fetchNews, state, openConfig, closeConfig, saveKey, closeDetail }) {
+  function setup({ fetchNews, state, closeDetail }) {
     const newsDrawer = document.getElementById("newsDrawer");
     const btnOpenNews = document.getElementById("btnOpenNews");
     const tickerPill = document.getElementById("newsTickerPill");
     const btnCloseNews = document.getElementById("btnCloseNewsDrawer");
     const btnNewsRefresh = document.getElementById("btnNewsRefresh");
-    const btnNewsConfig = document.getElementById("btnNewsConfig");
     const searchInput = document.getElementById("newsSearchInput");
     const btnClearSearch = document.getElementById("btnClearNewsSearch");
     const catPills = document.querySelectorAll(".news-cat-btn");
@@ -74,29 +73,12 @@
       });
     }
 
-    if (btnNewsConfig) btnNewsConfig.addEventListener("click", openConfig);
-    document.getElementById("btnCloseNewsConfigModal")?.addEventListener("click", closeConfig);
-    document.getElementById("btnCancelRapidApiKey")?.addEventListener("click", closeConfig);
-    document.getElementById("btnSaveRapidApiKey")?.addEventListener("click", saveKey);
-
-    const toggleVisBtn = document.getElementById("btnToggleKeyVis");
-    const keyInput = document.getElementById("inputRapidApiKey");
-    if (toggleVisBtn && keyInput) {
-      toggleVisBtn.addEventListener("click", () => {
-        keyInput.type = keyInput.type === "password" ? "text" : "password";
-      });
-    }
-
     document.getElementById("btnCloseNewsDetailModal")?.addEventListener("click", closeDetail);
     document.getElementById("btnCloseNewsDetailModal2")?.addEventListener("click", closeDetail);
 
     const detailBackdrop = document.getElementById("newsDetailBackdrop");
-    const configBackdrop = document.getElementById("newsConfigBackdrop");
     detailBackdrop?.addEventListener("click", (event) => {
       if (event.target === detailBackdrop) closeDetail();
-    });
-    configBackdrop?.addEventListener("click", (event) => {
-      if (event.target === configBackdrop) closeConfig();
     });
 
     window.skyguardNewsRetry = () => fetchNews(state.category, state.query, state.page, true);

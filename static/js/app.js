@@ -1815,9 +1815,6 @@
     window.SkyGuardNewsEvents.setup({
       fetchNews,
       state: newsState,
-      openConfig: openNewsConfigModal,
-      closeConfig: closeNewsConfigModal,
-      saveKey: saveRapidApiKey,
       closeDetail: closeArticleDetail
     });
 
@@ -1947,17 +1944,9 @@
         newsState.page = pag.current_page || 1;
 
         if (statusEl) {
-          if (json.is_fallback) {
-            statusEl.textContent = "Radar Backup Feed (Offline)";
-            statusEl.style.color = "var(--accent-amber)";
-          } else if (json.source === "google_news_rss") {
-            const upd = json.fetched_at_wib ? ` · Update ${json.fetched_at_wib}` : "";
-            statusEl.textContent = `Live Berita Indonesia${upd}`;
-            statusEl.style.color = "var(--accent-green)";
-          } else {
-            statusEl.textContent = "RapidAPI Live Feed";
-            statusEl.style.color = "var(--accent-green)";
-          }
+          const upd = json.fetched_at_wib ? ` · Update ${json.fetched_at_wib}` : "";
+          statusEl.textContent = `Live Berita Indonesia${upd}`;
+          statusEl.style.color = "var(--accent-green)";
         }
 
         renderNewsCards(newsState.articles);
@@ -2199,84 +2188,6 @@
           }, 300);
         }
       }, 7000);
-    }
-  }
-
-  async function openNewsConfigModal() {
-    const backdrop = document.getElementById("newsConfigBackdrop");
-    const inputKey = document.getElementById("inputRapidApiKey");
-    const statusMsg = document.getElementById("configStatusMsg");
-    if (!backdrop) return;
-
-    if (statusMsg) {
-      statusMsg.textContent = "Memeriksa status RapidAPI Key...";
-      statusMsg.className = "config-status-msg";
-    }
-
-    try {
-      const res = await fetch("/api/news/config");
-      if (res.ok) {
-        const json = await res.json();
-        if (json.has_key) {
-          if (statusMsg) statusMsg.textContent = `Status: Key Terpasang (${json.masked_key})`;
-          if (inputKey) inputKey.placeholder = `Tersimpan: ${json.masked_key} (Ketik baru untuk mengganti)`;
-        } else {
-          if (statusMsg) {
-            statusMsg.textContent = "Status: Key belum diatur (Menggunakan Radar Fallback Feed).";
-            statusMsg.className = "config-status-msg error";
-          }
-        }
-      }
-    } catch (e) {
-      if (statusMsg) statusMsg.textContent = "";
-    }
-
-    backdrop.style.display = "flex";
-  }
-
-  function closeNewsConfigModal() {
-    const backdrop = document.getElementById("newsConfigBackdrop");
-    if (backdrop) backdrop.style.display = "none";
-  }
-
-  async function saveRapidApiKey() {
-    const inputKey = document.getElementById("inputRapidApiKey");
-    const statusMsg = document.getElementById("configStatusMsg");
-    if (!inputKey) return;
-
-    const keyVal = inputKey.value.trim();
-    if (statusMsg) {
-      statusMsg.textContent = "Menyimpan ke credentials.json...";
-      statusMsg.className = "config-status-msg";
-    }
-
-    try {
-      const res = await fetch("/api/news/config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey: keyVal })
-      });
-      const json = await res.json();
-      if (json.status === "success") {
-        if (statusMsg) {
-          statusMsg.textContent = json.has_key ? "✅ Key berhasil disimpan! Memuat ulang berita..." : "Key telah dikosongkan. Radar fallback aktif.";
-          statusMsg.className = "config-status-msg";
-        }
-        setTimeout(() => {
-          closeNewsConfigModal();
-          fetchNews(newsState.category, newsState.query, 1);
-        }, 1200);
-      } else {
-        if (statusMsg) {
-          statusMsg.textContent = `❌ ${json.message || "Gagal menyimpan key"}`;
-          statusMsg.className = "config-status-msg error";
-        }
-      }
-    } catch (err) {
-      if (statusMsg) {
-        statusMsg.textContent = `❌ Terjadi kesalahan: ${err.message}`;
-        statusMsg.className = "config-status-msg error";
-      }
     }
   }
 

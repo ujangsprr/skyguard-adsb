@@ -626,10 +626,6 @@
         <span class="news-source-status" id="newsSourceStatus">Memuat...</span>
       </div>
       <div class="news-drawer-actions">
-        <button class="btn-news-action" id="btnNewsConfig" title="Konfigurasi RapidAPI Key">
-          <span>⚙️</span>
-          <span>API Key</span>
-        </button>
         <button class="btn-news-action" id="btnNewsRefresh" title="Segarkan Data Berita">
           <span>🔄</span>
           <span>Segarkan</span>
@@ -711,38 +707,6 @@
           Buka di Sumber Asli ↗
         </a>
         <button class="btn-news-action" id="btnCloseNewsDetailModal2">Tutup</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- RapidAPI Key Configuration Modal -->
-  <div class="news-modal-backdrop" id="newsConfigBackdrop" style="display:none;">
-    <div class="news-modal-card config-card" id="newsConfigModal">
-      <div class="news-modal-header">
-        <div class="news-modal-meta">
-          <span class="news-modal-media">RAPIDAPI CONFIGURATION</span>
-        </div>
-        <button class="btn-modal-close" id="btnCloseNewsConfigModal">✕</button>
-      </div>
-      <h3 class="news-modal-title">Konfigurasi Indonesian News API</h3>
-      <p class="news-config-desc">
-        Hubungkan ke layanan <strong>Indonesian Online News API</strong> melalui RapidAPI
-        (<code>indonesian-news3.p.rapidapi.com</code>) untuk mendapatkan update siaran pers berita terkini seputar
-        penerbangan dan bencana di Indonesia.
-      </p>
-
-      <div class="news-config-form">
-        <label for="inputRapidApiKey" class="config-label">RapidAPI Key (<code>x-rapidapi-key</code>):</label>
-        <div class="config-input-group">
-          <input type="password" id="inputRapidApiKey" placeholder="Masukkan RapidAPI Key Anda..." autocomplete="off" />
-          <button type="button" class="btn-toggle-vis" id="btnToggleKeyVis" title="Lihat / Sembunyikan Key">👁️</button>
-        </div>
-        <p class="config-status-msg" id="configStatusMsg"></p>
-      </div>
-
-      <div class="news-modal-footer">
-        <button class="btn-news-save" id="btnSaveRapidApiKey">Simpan Key</button>
-        <button class="btn-news-action" id="btnCancelRapidApiKey">Batal</button>
       </div>
     </div>
   </div>
