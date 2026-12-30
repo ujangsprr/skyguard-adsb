@@ -2145,9 +2145,90 @@ class IndonesianNewsService:
         self.api_key = os.environ.get("RAPIDAPI_KEY", "").strip()
         self.cache = {}
         self.detail_cache = {}
+        self.resolved_url_cache = {}
         self.cache_ttl = 600  # 10 minutes cache
         self.lock = threading.Lock()
         self.load_key_from_creds()
+
+    def _resolve_google_news_url(self, url):
+        """Resolve a news.google.com/rss/articles/... redirect link to the original publisher URL."""
+        if not url or "news.google.com" not in url:
+            return url
+
+        with self.lock:
+            cached = self.resolved_url_cache.get(url)
+            if cached:
+                return cached
+
+        import base64
+        import re
+
+        m = re.search(r"/articles/([^?]+)", url)
+        if not m:
+            return url
+        tok = m.group(1)
+
+        # Fast path: legacy base64-embedded URL inside token
+        try:
+            pad = tok + "=" * (-len(tok) % 4)
+            raw = base64.urlsafe_b64decode(pad)
+            b64_urls = re.findall(rb"https?://[^\x00-\x20\x7f-\xff\"<>]+", raw)
+            for u in b64_urls:
+                decoded = u.decode("utf-8", "ignore")
+                if "news.google.com" not in decoded:
+                    with self.lock:
+                        self.resolved_url_cache[url] = decoded
+                    return decoded
+        except Exception:
+            pass
+
+        # Modern path: Google News DotsSplashUi batchexecute (Fbv4je) with 1 retry
+        for attempt in range(2):
+            try:
+                req_page = urllib.request.Request(
+                    f"https://news.google.com/articles/{tok}",
+                    headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
+                )
+                with urllib.request.urlopen(req_page, timeout=8, context=_SSL_CTX) as resp:
+                    art_page = resp.read().decode("utf-8", "ignore")
+                sg = re.search(r'data-n-a-sg="([^"]+)"', art_page)
+                ts = re.search(r'data-n-a-ts="([^"]+)"', art_page)
+                if sg and ts:
+                    inner = json.dumps([
+                        "garturlreq",
+                        [
+                            ["X", "X", ["X", "X"], None, None, 1, 1, "ID:id", None, 1, None, None, None, None, None, 0, 1],
+                            "X", "X", 1, [1, 1, 1], 1, 1, None, 0, 0, None, 0
+                        ],
+                        tok, int(ts.group(1)), sg.group(1)
+                    ])
+                    payload = [[["Fbv4je", inner, None, "generic"]]]
+                    body = urllib.parse.urlencode({"f.req": json.dumps(payload)}).encode("utf-8")
+                    req_rpc = urllib.request.Request(
+                        "https://news.google.com/_/DotsSplashUi/data/batchexecute",
+                        data=body,
+                        headers={
+                            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+                            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+                        }
+                    )
+                    with urllib.request.urlopen(req_rpc, timeout=8, context=_SSL_CTX) as resp_rpc:
+                        rpc_text = resp_rpc.read().decode("utf-8", "ignore")
+                    um = re.search(r'"garturlres","(https?://[^"\\]+)"', rpc_text.replace('\\"', '"'))
+                    if um:
+                        resolved = um.group(1)
+                        with self.lock:
+                            if len(self.resolved_url_cache) > 1500:
+                                self.resolved_url_cache.clear()
+                            self.resolved_url_cache[url] = resolved
+                        return resolved
+            except Exception:
+                if attempt == 0:
+                    time.sleep(0.25)
+                    continue
+                break
+
+        return url
 
     def load_key_from_creds(self):
         if not self.api_key and os.path.exists(self.creds_path):
@@ -2334,7 +2415,26 @@ class IndonesianNewsService:
             deduped.append(a)
         parsed = deduped if deduped else parsed[:30]
 
-        # Store in detail cache for instant modal open
+        total = len(parsed)
+        start_idx = max(0, (page - 1) * per_page)
+        end_idx = start_idx + per_page
+        sliced = [{k: v for k, v in a.items() if k != "_ts"} for a in parsed[start_idx:end_idx]]
+        total_pages = max(1, math.ceil(total / per_page)) if per_page > 0 else 1
+
+        # Resolve Google News redirect links on the current page to direct publisher URLs in parallel
+        if sliced:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+                fut_map = {ex.submit(self._resolve_google_news_url, a.get("url", "")): a for a in sliced}
+                for fut in concurrent.futures.as_completed(fut_map):
+                    art = fut_map[fut]
+                    try:
+                        resolved_url = fut.result()
+                        if resolved_url:
+                            art["url"] = resolved_url
+                    except Exception:
+                        pass
+
+        # Store in detail cache for instant modal open (with resolved URLs for current page)
         now = time.time()
         with self.lock:
             for a in parsed[:60]:
@@ -2345,12 +2445,13 @@ class IndonesianNewsService:
                     "source": "google_news_rss",
                     "data": {"articles": [clean_a]}
                 })
-
-        total = len(parsed)
-        start_idx = max(0, (page - 1) * per_page)
-        end_idx = start_idx + per_page
-        sliced = [{k: v for k, v in a.items() if k != "_ts"} for a in parsed[start_idx:end_idx]]
-        total_pages = max(1, math.ceil(total / per_page)) if per_page > 0 else 1
+            for a in sliced:
+                self.detail_cache[a["id"]] = (now, {
+                    "status": "success",
+                    "is_fallback": False,
+                    "source": "google_news_rss",
+                    "data": {"articles": [a]}
+                })
 
         return {
             "status": "success",
