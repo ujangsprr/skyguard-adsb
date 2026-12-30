@@ -660,12 +660,21 @@ class AdsbLolSource:
     Open Community ADS-B Data Source (api.adsb.lol - No API key required).
     Fetches:
       - /v2/mil: Global military aircraft feed
-      - /v2/point/...: Regional Indonesian airspace coverage (Jakarta & Bali/Java)
+      - /v2/point/...: Full Indonesian archipelago coverage (10 overlapping 250nm zones
+        from Aceh/Sumatera, Jawa/Bali, Kalimantan, Sulawesi, Maluku to Papua)
     """
     MIL_URL = "https://api.adsb.lol/v2/mil"
     INDONESIA_POINTS = (
-        ("Jakarta", "https://api.adsb.lol/v2/point/-6.2/106.8/250"),
-        ("Bali-Java", "https://api.adsb.lol/v2/point/-8.7/115.2/250"),
+        ("Sumatera-Utara", "https://api.adsb.lol/v2/point/3.6/98.7/250"),
+        ("Sumatera-Selatan", "https://api.adsb.lol/v2/point/-1.6/103.6/250"),
+        ("Jakarta-Jabar", "https://api.adsb.lol/v2/point/-6.2/106.8/250"),
+        ("Jatim-Bali", "https://api.adsb.lol/v2/point/-8.1/114.4/250"),
+        ("Kalbar-Kalteng", "https://api.adsb.lol/v2/point/-0.5/111.5/250"),
+        ("Kaltim-Kaltara", "https://api.adsb.lol/v2/point/1.2/117.5/250"),
+        ("Sulsel-NTT", "https://api.adsb.lol/v2/point/-6.5/121.0/250"),
+        ("Sulut-Malut", "https://api.adsb.lol/v2/point/1.5/125.0/250"),
+        ("Maluku-PapuaBarat", "https://api.adsb.lol/v2/point/-3.5/131.5/250"),
+        ("Papua-Timur", "https://api.adsb.lol/v2/point/-4.2/138.5/250"),
     )
     POLL_INTERVAL_SECONDS = 45
 
@@ -686,11 +695,13 @@ class AdsbLolSource:
                 "User-Agent": "SkyGuard-Military-Radar/2.0"
             }
         )
-        with urllib.request.urlopen(req, timeout=15, context=_SSL_CTX) as resp:
+        with urllib.request.urlopen(req, timeout=12, context=_SSL_CTX) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
     def fetch_aircraft(self, force=False):
-        """Fetch military + Indonesian regional aircraft from api.adsb.lol with 45s cache."""
+        """Fetch military + full Indonesia archipelago aircraft from api.adsb.lol in parallel."""
+        import concurrent.futures
+
         with self.lock:
             now = time.time()
             if not force and self.last_fetch_time > 0 and (now - self.last_fetch_time) < self.POLL_INTERVAL_SECONDS:
@@ -698,26 +709,32 @@ class AdsbLolSource:
 
             errors = []
             mil_items = self.cached_mil_items
-            try:
-                mil_payload = self._get_json(self.MIL_URL)
-                mil_items = mil_payload.get("ac", []) if isinstance(mil_payload, dict) else []
-                self.cached_mil_items = mil_items
-                self.last_mil_count = len(mil_items)
-            except Exception as e:
-                errors.append(f"mil: {e}")
-
             indo_by_hex = {}
             indo_ok = False
-            for _label, url in self.INDONESIA_POINTS:
-                try:
-                    pt_payload = self._get_json(url)
-                    indo_ok = True
-                    for ac in (pt_payload.get("ac", []) if isinstance(pt_payload, dict) else []):
-                        h = str(ac.get("hex") or "").strip().lower()
-                        if h:
-                            indo_by_hex[h] = ac
-                except Exception as e:
-                    errors.append(f"{_label}: {e}")
+
+            def _fetch_one(tag, url):
+                return tag, self._get_json(url)
+
+            tasks = [("__MIL__", self.MIL_URL)] + list(self.INDONESIA_POINTS)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+                fut_map = {ex.submit(_fetch_one, tag, url): tag for tag, url in tasks}
+                for fut in concurrent.futures.as_completed(fut_map):
+                    tag = fut_map[fut]
+                    try:
+                        _, payload = fut.result()
+                        acs = payload.get("ac", []) if isinstance(payload, dict) else []
+                        if tag == "__MIL__":
+                            mil_items = acs
+                            self.cached_mil_items = mil_items
+                            self.last_mil_count = len(mil_items)
+                        else:
+                            indo_ok = True
+                            for ac in acs:
+                                h = str(ac.get("hex") or "").strip().lower()
+                                if h:
+                                    indo_by_hex[h] = ac
+                    except Exception as e:
+                        errors.append(f"{tag}: {e}")
 
             if indo_ok:
                 self.cached_indo_items = list(indo_by_hex.values())
@@ -728,7 +745,7 @@ class AdsbLolSource:
             if errors:
                 print(f"[ADSB.LOL WARN] Partial/error ({self.last_error}). Mil: {self.last_mil_count}, Indo: {self.last_indo_count}")
             else:
-                print(f"[ADSB.LOL] Fetched {self.last_mil_count} military + {self.last_indo_count} Indonesia regional aircraft.")
+                print(f"[ADSB.LOL] Fetched {self.last_mil_count} military + {self.last_indo_count} full-Indonesia aircraft (10 zones).")
             return self.cached_mil_items, self.cached_indo_items
 
 
