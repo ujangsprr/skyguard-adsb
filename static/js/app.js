@@ -205,6 +205,7 @@
     search: "",
     category: "all",
     country: "all",
+    source: "all",
     airborneOnly: true,
     inFirIndoOnly: false
   };
@@ -462,6 +463,7 @@
       updateStatsBar(stats);
       updateCountryDropdown(allFlights);
       updateCategoryCounts(stats, allFlights);
+      updateSourceComparisonCounts(allFlights);
 
       applyFilters();
 
@@ -657,6 +659,45 @@
     });
   }
 
+  function getSourceBadgeMeta(dataSource) {
+    const ds = (dataSource || "opensky").toLowerCase();
+    const isMulti = ds.includes("+");
+    let cls = "src-opensky";
+    if (isMulti) cls = "src-multi";
+    else if (ds.includes("adsb.lol")) cls = "src-adsblol";
+    else if (ds.includes("pushbuild")) cls = "src-pushbuild";
+
+    const shortLabel = isMulti
+      ? ds.replace("opensky", "OS").replace("pushbuild", "PB").replace("adsb.lol", "LOL").toUpperCase()
+      : (ds === "opensky" ? "OPENSKY" : ds.toUpperCase());
+    return { ds: ds.toUpperCase(), cls, shortLabel };
+  }
+
+  function updateSourceComparisonCounts(flights) {
+    let osCount = 0;
+    let lolCount = 0;
+    let pbCount = 0;
+    let overlapCount = 0;
+
+    for (let i = 0; i < flights.length; i++) {
+      const ds = (flights[i].data_source || "opensky").toLowerCase();
+      if (ds.includes("opensky")) osCount++;
+      if (ds.includes("adsb.lol")) lolCount++;
+      if (ds.includes("pushbuild")) pbCount++;
+      if (ds.includes("+")) overlapCount++;
+    }
+
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setTxt("srcCountAll", flights.length);
+    setTxt("srcCountOpenSky", osCount);
+    setTxt("srcCountAdsbLol", lolCount);
+    setTxt("srcCountPushbuild", pbCount);
+    setTxt("srcCountOverlap", overlapCount);
+  }
+
   // Apply Search & Filters
   function applyFilters() {
     const q = filters.search.toLowerCase().trim();
@@ -664,6 +705,15 @@
     filteredFlights = allFlights.filter(f => {
       if (filters.airborneOnly && f.on_ground) return false;
       if (filters.inFirIndoOnly && !f.in_fir_indonesia) return false;
+
+      if (filters.source !== "all") {
+        const ds = (f.data_source || "opensky").toLowerCase();
+        if (filters.source === "multi") {
+          if (!ds.includes("+")) return false;
+        } else if (!ds.includes(filters.source)) {
+          return false;
+        }
+      }
 
       // Mode-based filtering for category
       if (filters.category === "fir_indo") {
@@ -784,16 +834,8 @@
       ? `<span class="card-fir-badge">${flight.fir_name || 'FIR INDO'}</span>`
       : "";
 
-    const dsRaw = (flight.data_source || "").toLowerCase();
-    let sourceBadgeHtml = "";
-    if (dsRaw && dsRaw !== "opensky") {
-      const shortTag = dsRaw
-        .replace("opensky", "OS")
-        .replace("pushbuild", "PB")
-        .replace("adsb.lol", "LOL")
-        .toUpperCase();
-      sourceBadgeHtml = `<span class="card-source-badge" title="Source: ${escapeHtml(dsRaw.toUpperCase())}">${escapeHtml(shortTag)}</span>`;
-    }
+    const srcMeta = getSourceBadgeMeta(flight.data_source);
+    const sourceBadgeHtml = `<span class="card-source-badge ${srcMeta.cls}" title="Source ADS-B: ${escapeHtml(srcMeta.ds)}">${escapeHtml(srcMeta.shortLabel)}</span>`;
 
     let miniBadgesHtml = "";
     if (flight.detections && flight.detections.length > 0) {
@@ -932,8 +974,9 @@
 
     const srcBadge = document.getElementById("targetSourceBadge");
     if (srcBadge) {
-      const ds = (flight.data_source || "opensky").toUpperCase();
-      srcBadge.textContent = `SRC: ${ds}`;
+      const srcMeta = getSourceBadgeMeta(flight.data_source);
+      srcBadge.textContent = `SRC: ${srcMeta.ds}`;
+      srcBadge.className = `target-source-badge ${srcMeta.cls}`;
       srcBadge.style.display = "inline-flex";
     }
 
@@ -1299,6 +1342,7 @@
       const tr = document.createElement("tr");
       const firTag = f.in_fir_indonesia ? `<span style="color:#fdba74; font-weight:600;">${f.fir_name || 'FIR INDO'}</span>` : "International";
 
+      const srcMeta = getSourceBadgeMeta(f.data_source);
       tr.innerHTML = `
         <td style="font-weight:700; color:var(--accent-cyan); font-family:var(--font-mono);">${f.callsign}</td>
         <td style="font-family:var(--font-mono);">${f.icao24}</td>
@@ -1313,6 +1357,7 @@
         <td>${f.speed_kts ? f.speed_kts + " kts" : "N/A"}</td>
         <td>${f.heading !== null ? Math.round(f.heading) + "°" : "N/A"}</td>
         <td>${f.squawk || "---"}</td>
+        <td><span class="card-source-badge ${srcMeta.cls}">${escapeHtml(srcMeta.shortLabel)}</span></td>
         <td>${f.on_ground ? "On Ground" : "Airborne"}</td>
       `;
 
@@ -1474,6 +1519,15 @@
       applyFilters();
     });
 
+    document.querySelectorAll("#sourceCompareStrip .src-pill").forEach(pill => {
+      pill.addEventListener("click", () => {
+        document.querySelectorAll("#sourceCompareStrip .src-pill").forEach(p => p.classList.remove("active"));
+        pill.classList.add("active");
+        filters.source = pill.dataset.source || "all";
+        applyFilters();
+      });
+    });
+
     const airborneCheck = document.getElementById("checkAirborneOnly");
     airborneCheck.addEventListener("change", (e) => {
       filters.airborneOnly = e.target.checked;
@@ -1621,6 +1675,7 @@
     // Update flights array and re-render
     updateFlightsByMode();
     updateCountryDropdown(allFlights);
+    updateSourceComparisonCounts(allFlights);
     applyFilters();
 
     // If switching to commercial/all and we only fetched military-only so far, fetch all flights now

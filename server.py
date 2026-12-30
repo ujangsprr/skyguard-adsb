@@ -1913,6 +1913,7 @@ def apply_flight_query_filters(flights, query_params):
     in_fir = query_params.get("in_fir", [None])[0]
     emergency = query_params.get("emergency", [None])[0]
     country = query_params.get("country", [None])[0]
+    source = query_params.get("source", [None])[0]
     q = query_params.get("q", query_params.get("search", [None]))[0]
     airborne = query_params.get("airborne", [None])[0]
     limit_str = query_params.get("limit", [None])[0]
@@ -1922,6 +1923,13 @@ def apply_flight_query_filters(flights, query_params):
         filtered = [f for f in filtered if f.get("is_military")]
     elif mode == "commercial":
         filtered = [f for f in filtered if f.get("is_commercial")]
+
+    if source:
+        s_low = source.lower().strip()
+        if s_low == "multi":
+            filtered = [f for f in filtered if "+" in (f.get("data_source") or "")]
+        elif s_low in ("opensky", "pushbuild", "adsb.lol"):
+            filtered = [f for f in filtered if s_low in (f.get("data_source") or "opensky").lower()]
 
     if cat:
         c_low = cat.lower().strip()

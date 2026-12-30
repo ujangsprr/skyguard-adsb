@@ -454,6 +454,15 @@
             Airborne Only
           </label>
         </div>
+
+        <!-- Source Comparison & Filter Strip -->
+        <div class="source-compare-strip" id="sourceCompareStrip" title="Bandingkan & filter berdasarkan sumber data ADS-B">
+          <button class="src-pill active" data-source="all">All <span id="srcCountAll">0</span></button>
+          <button class="src-pill src-opensky" data-source="opensky">OpenSky <span id="srcCountOpenSky">0</span></button>
+          <button class="src-pill src-adsblol" data-source="adsb.lol">ADSB.lol <span id="srcCountAdsbLol">0</span></button>
+          <button class="src-pill src-pushbuild" data-source="pushbuild">Pushbuild <span id="srcCountPushbuild">0</span></button>
+          <button class="src-pill src-multi" data-source="multi" title="Pesawat yang terdeteksi di >1 sumber data">Overlap <span id="srcCountOverlap">0</span></button>
+        </div>
       </div>
 
       <!-- Live Flights List -->
@@ -493,6 +502,7 @@
             <th>Speed</th>
             <th>Heading</th>
             <th>Squawk</th>
+            <th>Source</th>
             <th>Status</th>
           </tr>
         </thead>
