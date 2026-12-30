@@ -2219,7 +2219,7 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
                 "sqlite": {
                     "enabled": True,
                     "db_file": "data/skyguard.db",
-                    "mode": "Option A (Military + Indonesian FIR + Alerts)",
+                    "mode": "Tiered Retention (Indonesia FIR/Route/Asset: 3 Days | Outside Indonesia: 1 Day Max)",
                     "stats": db_manager.get_database_stats()
                 }
             })

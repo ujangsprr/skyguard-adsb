@@ -15,6 +15,68 @@ import datetime
 
 WIB_TZ = datetime.timezone(datetime.timedelta(hours=7))
 
+INDONESIA_RETENTION_DAYS = 3   # 3 hari untuk boundaries/rute/pesawat Indonesia
+GLOBAL_RETENTION_DAYS = 1      # Maksimal 1 hari untuk di luar Indonesia
+ROUTE_RETENTION_DAYS = 14      # 14 hari cache rute bandara
+
+INDONESIAN_CALLSIGN_PREFIXES = (
+    "GIA", "BTK", "LNI", "SJY", "AWQ", "CTV", "IDX", "TGX",
+    "PAS", "SMR", "TNU", "TRI", "MYU", "IDAF", "TNI", "AURI"
+)
+INDONESIAN_AIRPORT_PREFIXES = ("WI", "WA", "WR")
+
+
+def _is_indonesia_airport_code(code):
+    c = (code or "").upper().strip()
+    return len(c) >= 2 and c.startswith(INDONESIAN_AIRPORT_PREFIXES)
+
+
+def _text_mentions_indonesia(text):
+    t = (text or "").upper()
+    if not t:
+        return False
+    if "INDONESIA" in t:
+        return True
+    for p in ("[WI", "[WA", "[WR"):
+        if p in t:
+            return True
+    return False
+
+
+def is_indonesia_related_flight(flight_data, indo_route_icaos=None):
+    """
+    Determine if a flight is related to Indonesia:
+    - Inside Indonesian FIR boundaries (melewati / di wilayah Indonesia)
+    - Departing from or arriving in Indonesia (berangkat / tujuan Indonesia)
+    - Indonesian-registered / Indonesian operator / 8Axxxx hex
+    """
+    if flight_data.get("in_fir_indonesia") or flight_data.get("in_fir_indo"):
+        return True
+
+    icao = (flight_data.get("icao24") or "").upper().strip()
+    if icao.startswith("8A"):
+        return True
+
+    if indo_route_icaos and icao in indo_route_icaos:
+        return True
+
+    country = (flight_data.get("country") or "").strip().lower()
+    if country == "indonesia":
+        return True
+
+    reg = (flight_data.get("reg") or "").upper().strip()
+    if reg.startswith("PK-"):
+        return True
+
+    callsign = (flight_data.get("callsign") or "").upper().strip()
+    if callsign and callsign.startswith(INDONESIAN_CALLSIGN_PREFIXES):
+        return True
+
+    if _text_mentions_indonesia(flight_data.get("origin")) or _text_mentions_indonesia(flight_data.get("destination")):
+        return True
+
+    return False
+
 class DatabaseManager:
     def __init__(self, db_path):
         self.db_path = db_path
@@ -126,6 +188,16 @@ class DatabaseManager:
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_fpl_fir ON flight_position_logs(in_fir_indo, timestamp DESC)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_fpl_mil ON flight_position_logs(is_military, timestamp DESC)")
 
+            # Safe schema migration for is_indonesia_related retention tiering
+            for tbl in ("flight_position_logs", "alerts_history"):
+                cursor.execute(f"PRAGMA table_info({tbl})")
+                cols = {row["name"] for row in cursor.fetchall()}
+                if "is_indonesia_related" not in cols:
+                    cursor.execute(f"ALTER TABLE {tbl} ADD COLUMN is_indonesia_related INTEGER DEFAULT 0")
+
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_fpl_indo_time ON flight_position_logs(is_indonesia_related, timestamp)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_alerts_indo_time ON alerts_history(is_indonesia_related, timestamp)")
+
             conn.commit()
             print(f"[SQLITE] Hybrid database initialized with WAL mode at {self.db_path}")
 
@@ -152,12 +224,13 @@ class DatabaseManager:
                 return None  # Debounced
 
             wib_now = datetime.datetime.now(WIB_TZ).strftime("%Y-%m-%d %H:%M:%S WIB")
+            is_indo = 1 if is_indonesia_related_flight(alert_data) else 0
             cur.execute("""
                 INSERT INTO alerts_history (
                     timestamp, datetime_wib, icao24, callsign, country, 
                     flight_type, is_military, severity, label, description, 
-                    lat, lon, alt_ft, speed_kts, squawk, in_fir_indo, fir_name
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    lat, lon, alt_ft, speed_kts, squawk, in_fir_indo, fir_name, is_indonesia_related
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 now,
                 wib_now,
@@ -175,7 +248,8 @@ class DatabaseManager:
                 alert_data.get("speed_kts"),
                 alert_data.get("squawk", ""),
                 1 if alert_data.get("in_fir_indonesia") else 0,
-                alert_data.get("fir_name", "")
+                alert_data.get("fir_name", ""),
+                is_indo
             ))
             conn.commit()
             return cur.lastrowid
@@ -329,27 +403,48 @@ class DatabaseManager:
             conn.commit()
             return True
 
+    def _get_indonesia_route_icaos(self):
+        """Fetch set of ICAO24 hexes whose cached route departs from or arrives in Indonesia."""
+        try:
+            with self._get_connection() as conn:
+                cur = conn.cursor()
+                cur.execute("""
+                    SELECT icao24 FROM flight_routes
+                    WHERE origin_country = 'Indonesia' OR dest_country = 'Indonesia'
+                       OR origin_icao LIKE 'WI%' OR origin_icao LIKE 'WA%' OR origin_icao LIKE 'WR%'
+                       OR dest_icao LIKE 'WI%' OR dest_icao LIKE 'WA%' OR dest_icao LIKE 'WR%'
+                """)
+                return {row["icao24"].upper() for row in cur.fetchall() if row["icao24"]}
+        except Exception:
+            return set()
+
     # ==========================================
-    # PRIORITY FLIGHT POSITION LOGGING (OPTION A)
+    # PRIORITY & TIERED FLIGHT POSITION LOGGING
     # ==========================================
     def log_flight_positions(self, flight_list):
         """
-        Option A: High-priority flight position logging into SQLite.
-        Persists Military aircraft, flights within Indonesian FIR, and any aircraft with active alerts/anomalies.
-        Debounced to prevent logging stationary or duplicate coordinates within 30s.
-        Auto-purges records older than 7 days every 12 hours.
+        Tiered Flight Position Logging:
+        - Indonesia-related (FIR Indonesia boundaries, berangkat/tujuan Indonesia, aset Indonesia):
+          Disimpan dengan retensi 3 hari (72 jam), debounce 30 detik.
+        - Non-Indonesia (Militer asing / alert di luar Indonesia):
+          Disimpan maksimal 1 hari (24 jam), debounce 60 detik.
+        Auto-purges expired logs every 1 hour and checkpoints WAL.
         """
         now = int(time.time())
         wib_now = datetime.datetime.now(WIB_TZ).strftime("%Y-%m-%d %H:%M:%S WIB")
 
-        # Auto-purge logs older than 7 days every 12 hours
-        if (now - self._last_purge_time) > 43200:
+        # Auto-purge expired records every 1 hour (3600s)
+        if (now - self._last_purge_time) > 3600:
             self._last_purge_time = now
             try:
-                self.cleanup_old_position_logs(retention_days=7)
+                self.cleanup_old_position_logs(
+                    indo_retention_days=INDONESIA_RETENTION_DAYS,
+                    global_retention_days=GLOBAL_RETENTION_DAYS
+                )
             except Exception as e:
                 print(f"[SQLITE ERROR] Auto-purge failed: {e}")
 
+        indo_route_icaos = self._get_indonesia_route_icaos()
         rows_to_insert = []
         for f in flight_list:
             lat = f.get("lat")
@@ -360,27 +455,31 @@ class DatabaseManager:
             is_mil = bool(f.get("is_military"))
             in_fir = bool(f.get("in_fir_indonesia"))
             has_det = bool(f.get("has_detection"))
+            is_indo = is_indonesia_related_flight(f, indo_route_icaos=indo_route_icaos)
 
-            # Option A filter: Military OR Indonesian FIR OR Active Detections
-            if not (is_mil or in_fir or has_det):
+            # Save if related to Indonesia OR military OR critical/warning alert
+            is_critical_or_warn = has_det and f.get("max_severity") in ("critical", "warning")
+            if not (is_indo or is_mil or is_critical_or_warn):
                 continue
 
             icao = (f.get("icao24") or "").upper().strip()
             if not icao:
                 continue
 
-            # Debouncing: skip if plane moved < 0.001 deg (~100m) and < 30s elapsed
+            # Debouncing: 30s for Indonesia-related, 60s for non-Indonesia
+            debounce_sec = 30 if is_indo else 60
             last = self._last_logged.get(icao)
             if last:
                 last_lat, last_lon, last_alt, last_t = last
-                if (now - last_t) < 30 and abs(lat - last_lat) < 0.001 and abs(lon - last_lon) < 0.001:
+                if (now - last_t) < debounce_sec and abs(lat - last_lat) < 0.001 and abs(lon - last_lon) < 0.001:
                     continue
 
             reasons = []
-            if is_mil: reasons.append("MILITARY")
             if in_fir: reasons.append("FIR_INDONESIA")
+            elif is_indo: reasons.append("INDONESIA_ROUTE_OR_ASSET")
+            if is_mil: reasons.append("MILITARY")
             if has_det: reasons.append("ALERT")
-            reason_str = "+".join(reasons) or "PRIORITY"
+            reason_str = "+".join(reasons) or "GLOBAL_1D"
 
             det_label = ""
             if has_det and f.get("detections"):
@@ -406,7 +505,8 @@ class DatabaseManager:
                 f.get("squawk") or "",
                 1 if has_det else 0,
                 det_label,
-                reason_str
+                reason_str,
+                1 if is_indo else 0
             ))
             self._last_logged[icao] = (lat, lon, f.get("alt_ft"), now)
 
@@ -424,8 +524,8 @@ class DatabaseManager:
                 INSERT INTO flight_position_logs (
                     timestamp, datetime_wib, icao24, callsign, country, flight_type, category,
                     is_military, in_fir_indo, fir_name, lat, lon, alt_ft, speed_kts, heading,
-                    vert_rate_fpm, squawk, has_detection, detection_label, log_reason
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    vert_rate_fpm, squawk, has_detection, detection_label, log_reason, is_indonesia_related
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, rows_to_insert)
             conn.commit()
 
@@ -468,17 +568,53 @@ class DatabaseManager:
             cur.execute(query, params)
             return [dict(r) for r in cur.fetchall()]
 
-    def cleanup_old_position_logs(self, retention_days=7):
-        """Purge position records older than retention period to protect VPS disk space."""
-        cutoff = int(time.time()) - (retention_days * 86400)
+    def cleanup_old_position_logs(self, indo_retention_days=INDONESIA_RETENTION_DAYS, global_retention_days=GLOBAL_RETENTION_DAYS):
+        """
+        Tiered auto-purge to prevent database bloat:
+        - Indonesia-related records (FIR/origin/destination/asset Indonesia): keep 3 days
+        - Non-Indonesia records (outside Indonesia): keep max 1 day (24 hours)
+        - Route cache older than 14 days
+        """
+        now = int(time.time())
+        cutoff_indo = now - (indo_retention_days * 86400)
+        cutoff_global = now - (global_retention_days * 86400)
+        cutoff_routes = now - (ROUTE_RETENTION_DAYS * 86400)
+
+        total_deleted = 0
         with self._get_connection() as conn:
             cur = conn.cursor()
-            cur.execute("DELETE FROM flight_position_logs WHERE timestamp < ?", (cutoff,))
-            deleted = cur.rowcount
+
+            # 1. Purge flight_position_logs (1 day for global, 3 days for Indonesia)
+            cur.execute("""
+                DELETE FROM flight_position_logs
+                WHERE (is_indonesia_related = 1 AND timestamp < ?)
+                   OR (COALESCE(is_indonesia_related, 0) = 0 AND timestamp < ?)
+            """, (cutoff_indo, cutoff_global))
+            del_pos = cur.rowcount
+
+            # 2. Purge alerts_history (1 day for global, 3 days for Indonesia)
+            cur.execute("""
+                DELETE FROM alerts_history
+                WHERE (is_indonesia_related = 1 AND timestamp < ?)
+                   OR (COALESCE(is_indonesia_related, 0) = 0 AND timestamp < ?)
+            """, (cutoff_indo, cutoff_global))
+            del_alerts = cur.rowcount
+
+            # 3. Purge stale route cache (> 14 days)
+            cur.execute("DELETE FROM flight_routes WHERE updated_at < ?", (cutoff_routes,))
+            del_routes = cur.rowcount
+
             conn.commit()
-            if deleted > 0:
-                print(f"[SQLITE] Auto-purged {deleted} historical position records older than {retention_days} days.")
-            return deleted
+            total_deleted = del_pos + del_alerts + del_routes
+
+            if total_deleted > 0:
+                print(f"[SQLITE] Auto-purged: {del_pos} positions, {del_alerts} alerts, {del_routes} routes (Indo: {indo_retention_days}d | Non-Indo: {global_retention_days}d).")
+                try:
+                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+                except Exception:
+                    pass
+
+        return total_deleted
 
     def get_database_stats(self):
         """Get high-level storage and volume metrics for SQLite database."""
@@ -493,6 +629,9 @@ class DatabaseManager:
             cur = conn.cursor()
             cur.execute("SELECT COUNT(*) as cnt FROM flight_position_logs")
             total_positions = cur.fetchone()["cnt"]
+
+            cur.execute("SELECT COUNT(*) as cnt FROM flight_position_logs WHERE is_indonesia_related = 1")
+            indo_positions = cur.fetchone()["cnt"]
 
             cur.execute("SELECT COUNT(DISTINCT icao24) as cnt FROM flight_position_logs")
             unique_aircraft = cur.fetchone()["cnt"]
@@ -512,12 +651,14 @@ class DatabaseManager:
                 "db_path": self.db_path,
                 "db_size_mb": round(db_size_bytes / (1024 * 1024), 2),
                 "total_position_logs": total_positions,
+                "indonesia_position_logs": indo_positions,
+                "global_position_logs": max(0, total_positions - indo_positions),
                 "unique_aircraft_tracked": unique_aircraft,
                 "total_alerts_logged": total_alerts,
                 "total_cached_routes": total_routes,
                 "oldest_log_timestamp": oldest_ts,
                 "newest_log_timestamp": newest_ts,
-                "retention_policy": "7 days auto-purge (Option A: Military + Indonesian FIR + Alerts)"
+                "retention_policy": f"Indonesia (FIR/Origin/Dest/Asset): {INDONESIA_RETENTION_DAYS} days | Non-Indonesia: {GLOBAL_RETENTION_DAYS} day max"
             }
 
 
