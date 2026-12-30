@@ -1984,10 +1984,11 @@ class IndonesianNewsService:
     """
 
     DEFAULT_QUERIES = {
-        "all": "(kecelakaan pesawat OR pesawat jatuh OR helikopter jatuh OR gempa bumi OR erupsi gunung OR banjir bandang) indonesia when:14d",
-        "plane": "(pesawat tergelincir OR pesawat mendarat darurat OR pesawat jatuh OR kecelakaan pesawat OR KNKT penerbangan OR bandara ditutup OR AirNav) (Indonesia OR Jakarta OR Papua OR Bali OR Jawa OR Sumatera OR Kalimantan OR Sulawesi) when:30d",
-        "helo": "(helikopter jatuh OR helikopter basarnas OR helikopter TNI OR helikopter Polri OR kecelakaan helikopter OR helikopter mendarat darurat) (Indonesia OR Papua OR Kalimantan OR Sulawesi OR Sumatera OR Jawa OR Bali) when:30d",
-        "disaster": "(BMKG gempa OR erupsi gunung OR BNPB banjir bandang OR tanah longsor OR bencana alam) Indonesia when:7d"
+        "all": "(ruang udara OR pesawat OR helikopter OR drone OR satelit OR geospasial OR gempa bumi OR bencana alam) Indonesia when:14d",
+        "plane": "(ruang udara OR FIR OR AirNav OR TNI AU OR jet tempur OR pesawat OR bandara OR radar penerbangan OR KNKT) Indonesia when:14d",
+        "helo": "(helikopter OR drone OR UAV OR UCAV OR anti-drone OR pesawat nirawak OR Basarnas) Indonesia when:21d",
+        "satellite": "(satelit OR geospasial OR penginderaan jauh OR citra satelit OR BRIN OR antariksa OR pemetaan GIS OR GNSS OR Starlink OR radar cuaca) Indonesia when:30d",
+        "disaster": "(BMKG gempa OR tsunami OR erupsi gunung OR PVMBG OR BNPB banjir bandang OR tanah longsor OR karhutla OR cuaca ekstrem) Indonesia when:7d"
     }
 
     INDONESIA_KEYWORDS = (
@@ -1999,6 +2000,7 @@ class IndonesianNewsService:
         "manokwari", "balikpapan", "samarinda", "banjarmasin", "pontianak", "pekanbaru",
         "padang", "bengkulu", "gorontalo", "kendari", "palu", "mataram", "denpasar",
         "knkt", "bmkg", "bnpb", "bpbd", "basarnas", "airnav", "pvmbg", "tni", "polri",
+        "brin", "lapan", "geospasial", "satria", "komdigi", "kemenhub", "kemenhan", "koopsud",
         "garuda", "lion air", "batik air", "citilink", "susi air", "smart air", "pelita air",
         "wings air", "trigana", "super air jet", "soekarno-hatta", "ngurah rai", "juanda",
         "kualanamu", "hasanuddin", "halim", "semeru", "merapi", "lewotobi", "marapi", "ibu",
@@ -2006,13 +2008,14 @@ class IndonesianNewsService:
     )
 
     FOREIGN_EXCLUDE_KEYWORDS = (
-        "nigeria", "arizona", "nepal", "amerika serikat", " di as", "jet f-16 as",
-        "rusia", "ukraina", "iran", "israel", "gaza", "lebanon", "suriah", "yaman",
-        "india", "pakistan", "china", "tiongkok", "jepang", "korea selatan", "korea utara",
-        "brasil", "brazil", "kanada", "inggris", "prancis", "jerman", "spanyol", "italia",
-        "australia", "filipina", "thailand", "vietnam", "myanmar", "kuba", "meksiko",
-        "turki", "sudan", "mesir", "maroko", "kenya", "afrika", "texas", "california",
-        "florida", "washington", "new york", "london", "paris", "moskow", "tokyo"
+        "nigeria", "arizona", "tucson", "havana", "trump", "himalaya", "nepal",
+        "amerika serikat", " di as", "jet f-16 as", "rusia", "ukraina", "iran", "israel",
+        "gaza", "lebanon", "suriah", "yaman", "india", "pakistan", "china", "tiongkok",
+        "jepang", "korea selatan", "korea utara", "brasil", "brazil", "kanada", "inggris",
+        "prancis", "jerman", "spanyol", "italia", "australia", "filipina", "thailand",
+        "vietnam", "myanmar", "kuba", "meksiko", "turki", "sudan", "mesir", "maroko",
+        "kenya", "afrika", "texas", "california", "florida", "washington", "new york",
+        "london", "paris", "moskow", "tokyo", "delta air lines"
     )
 
     def __init__(self, creds_path=None):
@@ -2182,9 +2185,11 @@ class IndonesianNewsService:
             inferred_cat = category
             if inferred_cat == "all":
                 low = f"{title} {clean_desc}".lower()
-                if "helikopter" in low or "heli " in low:
+                if any(k in low for k in ("satelit", "geospasial", "penginderaan jauh", "antariksa", "gnss", "starlink", "gis", "pemetaan", "brin")):
+                    inferred_cat = "satellite"
+                elif any(k in low for k in ("helikopter", "heli ", "drone", "uav", "ucav", "nirawak")):
                     inferred_cat = "helo"
-                elif "pesawat" in low or "penerbangan" in low or "bandara" in low or "maskapai" in low:
+                elif any(k in low for k in ("pesawat", "penerbangan", "bandara", "maskapai", "ruang udara", "airnav", "jet tempur", "tni au", "radar")):
                     inferred_cat = "plane"
                 else:
                     inferred_cat = "disaster"
@@ -2217,13 +2222,14 @@ class IndonesianNewsService:
 
         parsed = []
         if category == "all" and search_query == self.DEFAULT_QUERIES["all"]:
-            # Aggregate all 3 specialized feeds in parallel so "Semua" always has fresh, balanced Indonesia news
+            # Aggregate all 4 specialized feeds in parallel so "Semua" covers airspace, drone, geoint/sat, & disaster
             sub_feeds = [
                 ("plane", self.DEFAULT_QUERIES["plane"]),
                 ("helo", self.DEFAULT_QUERIES["helo"]),
+                ("satellite", self.DEFAULT_QUERIES["satellite"]),
                 ("disaster", self.DEFAULT_QUERIES["disaster"]),
             ]
-            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
                 futs = [ex.submit(self._fetch_google_news_rss_items, q, cat) for cat, q in sub_feeds]
                 for fut in concurrent.futures.as_completed(futs):
                     try:
@@ -2246,7 +2252,8 @@ class IndonesianNewsService:
             k = re.sub(r"\W+", "", (a.get("title") or "").lower())[:64] or a["id"]
             if k in seen_keys:
                 continue
-            text_low = f" {(a.get('title') or '').lower()} {(a.get('summary') or '').lower()} "
+            excerpt_only = (a.get("summary") or "") if a.get("has_excerpt") else ""
+            text_low = f" {(a.get('title') or '').lower()} {excerpt_only.lower()} "
             has_indo = any(kw in text_low for kw in self.INDONESIA_KEYWORDS)
             has_foreign = any(kw in text_low for kw in self.FOREIGN_EXCLUDE_KEYWORDS)
             if has_foreign and not has_indo:

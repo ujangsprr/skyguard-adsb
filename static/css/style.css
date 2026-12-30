@@ -2895,6 +2895,12 @@ svg:focus,
   border: 1px solid rgba(168, 85, 247, 0.3);
 }
 
+.news-category-tag.satellite {
+  background: rgba(6, 182, 212, 0.14);
+  color: #22d3ee;
+  border: 1px solid rgba(6, 182, 212, 0.32);
+}
+
 .news-category-tag.disaster {
   background: rgba(245, 158, 11, 0.12);
   color: #fbbf24;

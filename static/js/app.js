@@ -2070,14 +2070,17 @@
   function getCategoryBadge(art) {
     const title = (art.title || "").toLowerCase();
     const summary = (art.summary || "").toLowerCase();
+    const blob = `${title} ${summary}`;
     const cat = art.category || "";
 
-    if (cat === "plane" || title.includes("pesawat") || summary.includes("pesawat") || title.includes("penerbangan")) {
-      return `<span class="news-category-tag plane">✈️ Kecelakaan Udara</span>`;
-    } else if (cat === "helo" || title.includes("helikopter") || title.includes("heli") || summary.includes("helikopter")) {
-      return `<span class="news-category-tag helo">🚁 Helikopter</span>`;
+    if (cat === "satellite" || blob.includes("satelit") || blob.includes("geospasial") || blob.includes("antariksa") || blob.includes("penginderaan jauh") || blob.includes("starlink") || blob.includes("gnss")) {
+      return `<span class="news-category-tag satellite">🛰️ Satelit & Geospasial</span>`;
+    } else if (cat === "helo" || blob.includes("helikopter") || blob.includes("drone") || blob.includes("uav") || blob.includes("nirawak")) {
+      return `<span class="news-category-tag helo">🚁 Heli & Drone</span>`;
+    } else if (cat === "plane" || blob.includes("pesawat") || blob.includes("penerbangan") || blob.includes("ruang udara") || blob.includes("bandara") || blob.includes("airnav") || blob.includes("jet tempur")) {
+      return `<span class="news-category-tag plane">✈️ Ruang Udara</span>`;
     } else {
-      return `<span class="news-category-tag disaster">🌋 Bencana Alam</span>`;
+      return `<span class="news-category-tag disaster">🌋 Kebencanaan</span>`;
     }
   }
 
