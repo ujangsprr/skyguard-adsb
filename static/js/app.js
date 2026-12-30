@@ -52,10 +52,29 @@
   let markerLayer;
   let trailLayer;
   let firLayer;
+  let indoBoxLayer;
   let kotaLayer;
   let kotaGeoJsonLayer = null;
   let isFirVisible = true;
   let isKotaVisible = true;
+
+  // Outer Radar Perimeter Box around FIR Indonesia (FIR: lat [-12, 6], lon [92, 141] + 3° buffer)
+  const INDONESIA_OUTER_BOX = {
+    south: -15.0,
+    north: 9.0,
+    west: 89.0,
+    east: 144.0
+  };
+
+  function isInsideIndonesiaBox(flight) {
+    if (!flight || !Number.isFinite(flight.lat) || !Number.isFinite(flight.lon)) return false;
+    return (
+      flight.lat >= INDONESIA_OUTER_BOX.south &&
+      flight.lat <= INDONESIA_OUTER_BOX.north &&
+      flight.lon >= INDONESIA_OUTER_BOX.west &&
+      flight.lon <= INDONESIA_OUTER_BOX.east
+    );
+  }
   let isPollingActive = true;
   let allFlights = [];        // flights matching current mode
   let allFlightsRaw = [];     // military only (from /api/military-flights)
@@ -210,7 +229,8 @@
     country: "all",
     source: "all",
     airborneOnly: true,
-    inFirIndoOnly: false
+    inFirIndoOnly: false,
+    indoBoxOnly: true
   };
 
   // Web Audio Synthesizer (Subtle, professional)
@@ -311,6 +331,7 @@
     setBasemap(currentTheme === 'light' ? 'light' : 'dark');
 
     kotaLayer = L.layerGroup().addTo(map);
+    indoBoxLayer = L.layerGroup().addTo(map);
     firLayer = L.layerGroup().addTo(map);
     trailLayer = L.layerGroup().addTo(map);
     markerLayer = L.layerGroup().addTo(map);
@@ -332,8 +353,9 @@
       }, 120);
     });
 
-    // Load clean FIR boundaries and Indonesian City/Regency boundaries
+    // Load clean FIR boundaries, outer Indonesia radar box, and City/Regency boundaries
     loadKotaIndonesia();
+    renderIndonesiaOuterBox();
     loadFirIndonesia();
   }
 
@@ -434,6 +456,42 @@
     } catch (e) {
       console.warn("Could not load Indonesia Kota GeoJSON:", e);
     }
+  }
+
+  // Draw Outer Radar Perimeter Box outside FIR Indonesia (3° buffer)
+  function renderIndonesiaOuterBox() {
+    if (!indoBoxLayer) return;
+    indoBoxLayer.clearLayers();
+    const bounds = [
+      [INDONESIA_OUTER_BOX.south, INDONESIA_OUTER_BOX.west],
+      [INDONESIA_OUTER_BOX.north, INDONESIA_OUTER_BOX.east]
+    ];
+    L.rectangle(bounds, {
+      color: "#10b981",
+      weight: 1.8,
+      opacity: 0.78,
+      dashArray: "10, 6",
+      fillColor: "#10b981",
+      fillOpacity: 0.015,
+      interactive: false
+    }).addTo(indoBoxLayer);
+  }
+
+  function setIndoBoxActive(active) {
+    filters.indoBoxOnly = !!active;
+    const btn = document.getElementById("btnToggleIndoBox");
+    const txt = document.getElementById("indoBoxStatusText");
+    if (filters.indoBoxOnly) {
+      if (map && indoBoxLayer && !map.hasLayer(indoBoxLayer)) map.addLayer(indoBoxLayer);
+      if (btn) btn.classList.add("indobox-btn-active");
+      if (txt) txt.textContent = "Box ID: ON";
+    } else {
+      if (map && indoBoxLayer && map.hasLayer(indoBoxLayer)) map.removeLayer(indoBoxLayer);
+      if (btn) btn.classList.remove("indobox-btn-active");
+      if (txt) txt.textContent = "Box ID: OFF";
+    }
+    updateSourceComparisonCounts(allFlights);
+    applyFilters();
   }
 
   // Toggle Indonesian Kota/Kabupaten Boundaries Visibility
@@ -743,9 +801,13 @@
     let lolCount = 0;
     let pbCount = 0;
     let overlapCount = 0;
+    let totalInScope = 0;
 
     for (let i = 0; i < flights.length; i++) {
-      const ds = (flights[i].data_source || "opensky").toLowerCase();
+      const f = flights[i];
+      if (filters.indoBoxOnly && !isInsideIndonesiaBox(f)) continue;
+      totalInScope++;
+      const ds = (f.data_source || "opensky").toLowerCase();
       if (ds.includes("opensky")) osCount++;
       if (ds.includes("adsb.lol")) lolCount++;
       if (ds.includes("pushbuild")) pbCount++;
@@ -756,13 +818,13 @@
       const el = document.getElementById(id);
       if (el) el.textContent = val;
     };
-    setTxt("srcCountAll", flights.length);
+    setTxt("srcCountAll", totalInScope);
     setTxt("srcCountOpenSky", osCount);
     setTxt("srcCountAdsbLol", lolCount);
     setTxt("srcCountPushbuild", pbCount);
     setTxt("srcCountOverlap", overlapCount);
 
-    setTxt("dockSrcAll", flights.length);
+    setTxt("dockSrcAll", totalInScope);
     setTxt("dockSrcOpenSky", osCount);
     setTxt("dockSrcAdsbLol", lolCount);
     setTxt("dockSrcPushbuild", pbCount);
@@ -774,6 +836,7 @@
     
     filteredFlights = allFlights.filter(f => {
       if (filters.airborneOnly && f.on_ground) return false;
+      if (filters.indoBoxOnly && !isInsideIndonesiaBox(f)) return false;
       if (filters.inFirIndoOnly && !f.in_fir_indonesia) return false;
 
       if (filters.source !== "all") {
@@ -1551,6 +1614,8 @@
     document.getElementById("btnToggleFir").addEventListener("click", toggleFirLayer);
     const btnKota = document.getElementById("btnToggleKota");
     if (btnKota) btnKota.addEventListener("click", toggleKotaLayer);
+    const btnIndoBox = document.getElementById("btnToggleIndoBox");
+    if (btnIndoBox) btnIndoBox.addEventListener("click", () => setIndoBoxActive(!filters.indoBoxOnly));
 
     const searchInput = document.getElementById("searchInput");
     searchInput.addEventListener("input", (e) => {
@@ -1648,7 +1713,12 @@
       btn.addEventListener("click", () => {
         document.querySelectorAll(".nav-pill-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
-        const reg = REGIONS[btn.dataset.region];
+        const regionKey = btn.dataset.region;
+        // Automatically disable Box ID restriction when jumping to global/foreign regions
+        if (regionKey !== "fir_indonesia" && filters.indoBoxOnly) {
+          setIndoBoxActive(false);
+        }
+        const reg = REGIONS[regionKey];
         if (reg) {
           map.flyTo([reg.lat, reg.lon], reg.zoom, { duration: 1.2 });
         }

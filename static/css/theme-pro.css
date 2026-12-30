@@ -560,6 +560,13 @@ body {
   font-weight: 600;
 }
 
+.dock-btn.indobox-btn-active {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #34d399;
+  font-weight: 600;
+}
+
 .dock-btn.btn-news-alert {
   background: rgba(239, 68, 68, 0.12) !important;
   border-color: rgba(239, 68, 68, 0.38) !important;
@@ -1034,6 +1041,12 @@ body {
     background: #e0f2fe;
     border-color: #7dd3fc;
     color: #0369a1;
+  }
+
+  .dock-btn.indobox-btn-active {
+    background: #d1fae5;
+    border-color: #6ee7b7;
+    color: #047857;
   }
 
   .dock-btn.btn-news-alert {
