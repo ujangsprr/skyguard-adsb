@@ -1654,7 +1654,10 @@
       const hdrBtn = document.getElementById("btnToggleSidebar");
       const hdrTxt = document.getElementById("sidebarToggleText");
       if (sidebar) sidebar.classList.toggle("collapsed", isSidebarCollapsed);
-      if (minBtn) minBtn.textContent = isSidebarCollapsed ? "⟨" : "⟩";
+      if (minBtn) {
+        minBtn.textContent = isSidebarCollapsed ? "❮" : "❯";
+        minBtn.title = isSidebarCollapsed ? "Buka Panel Kanan ke Kiri" : "Tutup Panel Kanan ke Kanan";
+      }
       if (hdrBtn) hdrBtn.classList.toggle("panel-btn-active", !isSidebarCollapsed);
       if (hdrTxt) hdrTxt.textContent = isSidebarCollapsed ? "Panel: OFF" : "Panel: ON";
       try { localStorage.setItem("skyguard_sidebar_collapsed", isSidebarCollapsed ? "1" : "0"); } catch (e) {}

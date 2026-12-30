@@ -1764,51 +1764,58 @@ svg:focus,
   border-radius: 2px;
 }
 
-/* Sidebar minimize button */
+/* Sidebar minimize button (high-contrast edge handle) */
 .sidebar-minimize-btn {
   position: absolute;
-  left: -20px;
+  left: -24px;
   top: 50%;
   transform: translateY(-50%);
-  width: 20px;
-  height: 56px;
+  width: 24px;
+  height: 68px;
   background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid rgba(56, 189, 248, 0.45);
   border-right: none;
-  color: var(--text-muted);
+  color: #38bdf8;
   cursor: pointer;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px 0 0 6px;
-  z-index: 950;
-  box-shadow: -3px 0 10px rgba(0, 0, 0, 0.25);
-  transition: color 0.15s, background 0.15s;
+  border-radius: 8px 0 0 8px;
+  z-index: 1100;
+  box-shadow: -4px 0 12px rgba(0, 0, 0, 0.35);
+  transition: color 0.15s, background 0.15s, left 0.25s ease, width 0.15s;
 }
 
 .sidebar-minimize-btn:hover {
-  color: var(--text-main);
-  background: var(--bg-card-hover);
+  color: #ffffff;
+  background: #0284c7;
+  border-color: #38bdf8;
 }
 
-/* When sidebar is collapsed */
+/* When sidebar is collapsed (slides smoothly to the right) */
 .sidebar-hud.collapsed {
   width: 0 !important;
-  border: none;
+  min-width: 0 !important;
+  border-left: none;
   overflow: visible;
 }
 
 .sidebar-hud.collapsed .sidebar-header,
 .sidebar-hud.collapsed .flights-list-section {
-  display: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
   overflow: hidden;
 }
 
 .sidebar-hud.collapsed .sidebar-minimize-btn {
-  left: -22px;
-  width: 22px;
+  left: -26px;
+  width: 26px;
+  background: #0284c7;
+  color: #ffffff;
+  border-color: #38bdf8;
 }
 
 .btn-header.panel-btn-active {
@@ -2212,12 +2219,15 @@ svg:focus,
   /* ── Sidebar Collapse Button ─────────────────────────────────── */
   .sidebar-minimize-btn {
     background: #ffffff;
-    border-color: #cbd5e1;
-    color: #64748b;
+    border-color: #0284c7;
+    color: #0284c7;
+    box-shadow: -3px 0 12px rgba(15, 23, 42, 0.18);
   }
-  .sidebar-minimize-btn:hover {
-    background: #f1f5f9;
-    color: #0f172a;
+  .sidebar-minimize-btn:hover,
+  .sidebar-hud.collapsed .sidebar-minimize-btn {
+    background: #0284c7;
+    color: #ffffff;
+    border-color: #0369a1;
   }
 
   /* ── Telemetry Drawer ────────────────────────────────────────── */
