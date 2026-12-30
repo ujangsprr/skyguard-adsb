@@ -1906,7 +1906,7 @@
     searchDebounce: null
   };
 
-  async function fetchNews(category = newsState.category, query = newsState.query, page = newsState.page) {
+  async function fetchNews(category = newsState.category, query = newsState.query, page = newsState.page, force = false) {
     newsState.category = category;
     newsState.query = query;
     newsState.page = page;
@@ -1922,7 +1922,7 @@
       cardsContainer.innerHTML = `
         <div class="news-loading-state">
           <div class="news-spinner"></div>
-          <span>Memuat siaran berita radar Indonesia...</span>
+          <span>Memuat siaran berita terbaru Indonesia...</span>
         </div>
       `;
     }
@@ -1934,6 +1934,7 @@
         page: page,
         per_page: newsState.perPage
       });
+      if (force) params.set("force", "1");
 
       const res = await fetch(`/api/news?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1950,7 +1951,8 @@
             statusEl.textContent = "Radar Backup Feed (Offline)";
             statusEl.style.color = "var(--accent-amber)";
           } else if (json.source === "google_news_rss") {
-            statusEl.textContent = "Live Berita Indonesia (RSS)";
+            const upd = json.fetched_at_wib ? ` · Update ${json.fetched_at_wib}` : "";
+            statusEl.textContent = `Live Berita Indonesia${upd}`;
             statusEl.style.color = "var(--accent-green)";
           } else {
             statusEl.textContent = "RapidAPI Live Feed";
@@ -2007,25 +2009,29 @@
 
       const catBadge = getCategoryBadge(art);
       const isRecentBadge = art.is_recent ? `<span class="news-card-recent-badge">TERKINI</span>` : "";
+      const dateLabel = art.time_ago ? `${art.time_ago} · ${art.published_date || ""}` : (art.published_date || "");
       const articleUrl = getNewsArticleUrl(art.url);
       const linkAction = articleUrl
-        ? `<a class="btn-card-external" href="${escapeHtml(articleUrl)}" target="_blank" rel="noopener noreferrer" title="Buka artikel resmi di portal berita">🌐 Buka Berita ↗</a>`
+        ? `<a class="btn-card-external" href="${escapeHtml(articleUrl)}" target="_blank" rel="noopener noreferrer" title="Buka artikel resmi di portal berita">Buka Berita ↗</a>`
         : "";
+      const summaryHtml = (art.summary && art.has_excerpt !== false)
+        ? `<p class="news-card-summary">${escapeHtml(art.summary)}</p>`
+        : `<p class="news-card-summary" style="opacity:0.78;">Sumber: ${escapeHtml(art.media || "Media Indonesia")} · ${escapeHtml(art.published_date || "")}</p>`;
 
       card.innerHTML = `
         <div class="news-card-header">
           <span class="news-card-media">${escapeHtml(art.media || "Media Indonesia")}</span>
           <div class="news-card-meta-right">
             ${isRecentBadge}
-            <span class="news-card-date">${escapeHtml(art.published_date || "")}</span>
+            <span class="news-card-date">${escapeHtml(dateLabel)}</span>
           </div>
         </div>
         <h4 class="news-card-title">${escapeHtml(art.title || "Laporan Berita")}</h4>
-        <p class="news-card-summary">${escapeHtml(art.summary || "")}</p>
+        ${summaryHtml}
         <div class="news-card-footer">
           ${catBadge}
           <div class="news-card-actions">
-            <button class="btn-card-detail" title="Baca ringkasan di aplikasi">📖 Detail</button>
+            <button class="btn-card-detail" title="Baca rincian di aplikasi">Detail</button>
             ${linkAction}
           </div>
         </div>
@@ -2101,10 +2107,20 @@
     if (!backdrop) return;
 
     if (mediaEl) mediaEl.textContent = art.media || "Media Indonesia";
-    if (dateEl) dateEl.textContent = art.published_date || "";
+    if (dateEl) {
+      dateEl.textContent = art.time_ago
+        ? `${art.time_ago}${art.published_date ? ` · ${art.published_date}` : ""}`
+        : (art.published_date || "");
+    }
     if (titleEl) titleEl.textContent = art.title || "";
-    if (summaryEl) summaryEl.textContent = art.summary || "";
-    if (contentEl) contentEl.textContent = art.content || art.summary || "Memuat rincian artikel...";
+    if (summaryEl) {
+      const hasDistinctSummary = art.summary && art.has_excerpt !== false;
+      summaryEl.textContent = hasDistinctSummary ? art.summary : "";
+      summaryEl.style.display = hasDistinctSummary ? "block" : "none";
+    }
+    if (contentEl) {
+      contentEl.textContent = art.content || (art.summary && art.has_excerpt !== false ? art.summary : "Ringkasan penuh tersedia di portal sumber asli melalui tombol 'Buka Sumber Asli' di bawah.");
+    }
 
     if (sourceBar && directLink) {
       if (articleUrl) {
@@ -2151,25 +2167,34 @@
     if (backdrop) backdrop.style.display = "none";
   }
 
+  function formatNewsTickerItem(art) {
+    if (!art) return "Memuat berita terbaru Indonesia...";
+    const metaParts = [];
+    if (art.media) metaParts.push(art.media);
+    if (art.time_ago) metaParts.push(art.time_ago);
+    const prefix = metaParts.length ? `[${metaParts.join(" · ")}] ` : "";
+    return `${prefix}${art.title || ""}`;
+  }
+
   function updateNewsTickerHeadlines() {
     const tickerEl = document.getElementById("newsTickerHeadline");
     if (!tickerEl || !newsState.articles.length) return;
 
-    const headlines = newsState.articles.map(a => `${a.media ? `[${a.media}] ` : ""}${a.title}`);
-    if (headlines.length === 0) return;
-
-    tickerEl.textContent = headlines[newsState.tickerIndex % headlines.length];
+    newsState.tickerIndex = 0;
+    tickerEl.textContent = formatNewsTickerItem(newsState.articles[0]);
+    tickerEl.title = formatNewsTickerItem(newsState.articles[0]);
 
     if (!newsState.tickerInterval) {
       newsState.tickerInterval = setInterval(() => {
         if (!newsState.articles.length) return;
         newsState.tickerIndex = (newsState.tickerIndex + 1) % newsState.articles.length;
         const curArt = newsState.articles[newsState.tickerIndex];
-        const text = `${curArt.media ? `[${curArt.media}] ` : ""}${curArt.title}`;
+        const text = formatNewsTickerItem(curArt);
         if (tickerEl) {
           tickerEl.style.opacity = 0;
           setTimeout(() => {
             tickerEl.textContent = text;
+            tickerEl.title = text;
             tickerEl.style.opacity = 1;
           }, 300);
         }

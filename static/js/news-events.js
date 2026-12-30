@@ -21,7 +21,7 @@
       btnCloseNews.addEventListener("click", () => newsDrawer?.classList.remove("open"));
     }
     if (btnNewsRefresh) {
-      btnNewsRefresh.addEventListener("click", () => fetchNews(state.category, state.query, state.page));
+      btnNewsRefresh.addEventListener("click", () => fetchNews(state.category, state.query, state.page, true));
     }
 
     catPills.forEach((pill) => {
@@ -99,8 +99,13 @@
       if (event.target === configBackdrop) closeConfig();
     });
 
-    window.skyguardNewsRetry = () => fetchNews(state.category, state.query, state.page);
-    setTimeout(() => fetchNews("all", "", 1), 1500);
+    window.skyguardNewsRetry = () => fetchNews(state.category, state.query, state.page, true);
+    setTimeout(() => fetchNews("all", "", 1, false), 1500);
+    setInterval(() => {
+      if (!state.query) {
+        fetchNews(state.category, "", 1, true);
+      }
+    }, 300000);
   }
 
   window.SkyGuardNewsEvents = { setup };

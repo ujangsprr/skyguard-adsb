@@ -1986,10 +1986,10 @@ class IndonesianNewsService:
     BASE_URL = "https://indonesian-news3.p.rapidapi.com"
 
     DEFAULT_QUERIES = {
-        "all": "kecelakaan pesawat OR helikopter jatuh OR bencana alam indonesia",
-        "plane": "kecelakaan pesawat OR pesawat jatuh OR pendaratan darurat indonesia",
-        "helo": "helikopter jatuh OR kecelakaan helikopter OR heli basarnas",
-        "disaster": "bencana alam indonesia OR gempa bumi OR erupsi gunung OR banjir bandang"
+        "all": "(kecelakaan pesawat OR pesawat jatuh OR helikopter jatuh OR gempa bumi OR erupsi gunung OR banjir bandang) indonesia when:14d",
+        "plane": "(kecelakaan pesawat OR pesawat mendarat darurat OR pesawat tergelincir OR pesawat jatuh OR insiden penerbangan) indonesia when:30d",
+        "helo": "(helikopter jatuh OR kecelakaan helikopter OR helikopter basarnas OR helikopter mendarat darurat) indonesia when:30d",
+        "disaster": "(gempa bumi OR erupsi gunung OR banjir bandang OR tanah longsor OR bencana alam) indonesia when:7d"
     }
 
     FALLBACK_ARTICLES = [
@@ -2157,8 +2157,8 @@ class IndonesianNewsService:
                 print(f"[NEWS ERROR] Failed to save rapidApiKey: {e}")
                 return False
 
-    def _fetch_google_news_rss(self, search_query, category="all", page=1, per_page=10):
-        """Fetch live Indonesian news via Google News Indonesia RSS (free, real-time, no API key needed)."""
+    def _fetch_google_news_rss_items(self, search_query, category="all"):
+        """Fetch and parse raw RSS items for a single Google News Indonesia query."""
         import xml.etree.ElementTree as ET
         import email.utils
         import hashlib
@@ -2189,20 +2189,29 @@ class IndonesianNewsService:
             src_el = it.find("source")
             media = (src_el.text or "").strip() if src_el is not None else "Berita Indonesia"
 
-            # Clean trailing " - MediaName" from Google News titles
+            # Clean trailing " - MediaName" or " - domain.id" from Google News titles
             title = raw_title
             if media and title.endswith(f" - {media}"):
                 title = title[: -(len(media) + 3)].strip()
+            else:
+                parts = title.rsplit(" - ", 1)
+                if len(parts) == 2 and len(parts[1]) <= 32:
+                    if not media or media == "Berita Indonesia":
+                        media = parts[1].strip()
+                    title = parts[0].strip()
 
-            # Strip HTML tags from description to build clean summary
+            # Strip HTML tags from description; avoid duplicating title in summary
             clean_desc = re.sub(r"<[^>]+>", " ", desc_raw)
             clean_desc = re.sub(r"\s+", " ", clean_desc).strip()
-            if not clean_desc or clean_desc == raw_title:
-                clean_desc = f"Laporan terbaru dari {media} terkait: {title}."
+            norm_title = re.sub(r"\W+", "", title.lower())
+            norm_desc = re.sub(r"\W+", "", clean_desc.lower())
+            if not clean_desc or (norm_title and norm_desc.startswith(norm_title[:40])):
+                clean_desc = ""
 
             ts_sort = 0
             pub_wib_str = pub_raw
             pub_iso = ""
+            time_ago = ""
             is_recent = False
             try:
                 dt_utc = email.utils.parsedate_to_datetime(pub_raw)
@@ -2212,7 +2221,14 @@ class IndonesianNewsService:
                 dt_wib = dt_utc.astimezone(WIB_TZ)
                 pub_wib_str = dt_wib.strftime("%d %b %Y %H:%M WIB")
                 pub_iso = dt_utc.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                is_recent = (now_dt - dt_utc).total_seconds() <= 172800  # 48h
+                age_sec = max(0, int((now_dt - dt_utc).total_seconds()))
+                is_recent = age_sec <= 172800  # 48h
+                if age_sec < 3600:
+                    time_ago = f"{max(1, age_sec // 60)} menit lalu"
+                elif age_sec < 86400:
+                    time_ago = f"{age_sec // 3600} jam lalu"
+                else:
+                    time_ago = f"{age_sec // 86400} hari lalu"
             except Exception:
                 pass
 
@@ -2227,14 +2243,18 @@ class IndonesianNewsService:
                 else:
                     inferred_cat = "disaster"
 
+            display_summary = clean_desc if clean_desc else f"Laporan terkini {media} ({pub_wib_str}). Klik 'Buka Berita' untuk membaca liputan lengkap di sumber resmi."
+
             art_obj = {
                 "id": art_id,
                 "category": inferred_cat,
                 "title": title,
-                "summary": clean_desc,
-                "content": f"{clean_desc}\n\nSumber resmi: {media} ({pub_wib_str}). Klik tombol 'Buka di Sumber Asli' di bawah untuk membaca artikel selengkapnya.",
+                "summary": display_summary,
+                "has_excerpt": bool(clean_desc),
+                "content": f"{display_summary}\n\nMedia Sumber: {media}\nWaktu Publikasi: {pub_wib_str}",
                 "published_date": pub_wib_str,
                 "published_date_utc": pub_iso,
+                "time_ago": time_ago,
                 "media": media,
                 "url": link,
                 "is_recent": is_recent,
@@ -2242,8 +2262,46 @@ class IndonesianNewsService:
             }
             parsed.append(art_obj)
 
-        # Sort newest first
+        return parsed
+
+    def _fetch_google_news_rss(self, search_query, category="all", page=1, per_page=10):
+        """Fetch live Indonesian news via Google News Indonesia RSS (free, real-time, no API key needed)."""
+        import concurrent.futures
+        import re
+
+        parsed = []
+        if category == "all" and search_query == self.DEFAULT_QUERIES["all"]:
+            # Aggregate all 3 specialized feeds in parallel so "Semua" always has fresh, balanced Indonesia news
+            sub_feeds = [
+                ("plane", self.DEFAULT_QUERIES["plane"]),
+                ("helo", self.DEFAULT_QUERIES["helo"]),
+                ("disaster", self.DEFAULT_QUERIES["disaster"]),
+            ]
+            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+                futs = [ex.submit(self._fetch_google_news_rss_items, q, cat) for cat, q in sub_feeds]
+                for fut in concurrent.futures.as_completed(futs):
+                    try:
+                        parsed.extend(fut.result())
+                    except Exception as e:
+                        print(f"[NEWS RSS SUB-FEED WARN] {e}")
+        else:
+            parsed = self._fetch_google_news_rss_items(search_query, category=category)
+            # If recency filter returned 0 items, retry once without when:...
+            if not parsed and "when:" in search_query:
+                relaxed_q = re.sub(r"\s*when:\S+", "", search_query).strip()
+                if relaxed_q:
+                    parsed = self._fetch_google_news_rss_items(relaxed_q, category=category)
+
+        # Deduplicate by normalized title and sort newest first
+        seen_keys = set()
+        deduped = []
         parsed.sort(key=lambda x: x["_ts"], reverse=True)
+        for a in parsed:
+            k = re.sub(r"\W+", "", (a.get("title") or "").lower())[:64] or a["id"]
+            if k not in seen_keys:
+                seen_keys.add(k)
+                deduped.append(a)
+        parsed = deduped
 
         # Store in detail cache for instant modal open
         now = time.time()
@@ -2267,6 +2325,7 @@ class IndonesianNewsService:
             "status": "success",
             "is_fallback": False,
             "source": "google_news_rss",
+            "fetched_at_wib": datetime.datetime.now(WIB_TZ).strftime("%H:%M WIB"),
             "api_key_configured": True,
             "data": {
                 "articles": sliced,
@@ -2280,7 +2339,7 @@ class IndonesianNewsService:
             }
         }
 
-    def search_news(self, query=None, category="all", page=1, per_page=10):
+    def search_news(self, query=None, category="all", page=1, per_page=10, force=False):
         category = category if category in self.DEFAULT_QUERIES else "all"
         if not query or not query.strip():
             search_query = self.DEFAULT_QUERIES[category]
@@ -2289,11 +2348,12 @@ class IndonesianNewsService:
 
         cache_key = f"{category}:{search_query}:{page}:{per_page}"
         now = time.time()
-        with self.lock:
-            if cache_key in self.cache:
-                ts, cached_data = self.cache[cache_key]
-                if (now - ts) < self.cache_ttl:
-                    return cached_data
+        if not force:
+            with self.lock:
+                if cache_key in self.cache:
+                    ts, cached_data = self.cache[cache_key]
+                    if (now - ts) < self.cache_ttl:
+                        return cached_data
 
         # 1. Primary Live Engine: Google News Indonesia RSS (Real-Time, Free, No API Key Required)
         try:
@@ -2622,7 +2682,8 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
             except ValueError:
                 per_page = 10
 
-            result = news_service.search_news(query=q, category=cat, page=page, per_page=per_page)
+            force_refresh = query_params.get("force", ["0"])[0] in ("1", "true", "yes")
+            result = news_service.search_news(query=q, category=cat, page=page, per_page=per_page, force=force_refresh)
             self._send_json(result)
             return
 
