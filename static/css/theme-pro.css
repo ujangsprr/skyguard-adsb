@@ -1289,23 +1289,86 @@ body {
 }
 
 /* ==========================================================================
-   7. Crisp Light Mode Refinements
+   7. Executive Light Mode — Aviation Steel & Nordic Slate (Layered Depth)
    ========================================================================== */
 :root[data-theme="light"],
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
+  /* Layer 1: Cool Aviation-Slate Header */
+  .top-header {
+    background: linear-gradient(180deg, #eff5fc 0%, #e3edf8 100%);
+    border-bottom: 1px solid #c5d6ea;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  }
+
+  .radar-logo-icon {
+    background: linear-gradient(135deg, #0284c7 0%, #1d4ed8 100%);
+    border: 1px solid #0369a1;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(2, 132, 199, 0.28);
+  }
+
+  .title-area h1 {
+    color: #0f172a;
+  }
+
+  .title-area p {
+    color: #3b5575;
+    font-weight: 600;
+  }
+
+  .tag-mil {
+    background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+    color: #ffffff;
+    border-color: #991b1b;
+    box-shadow: 0 2px 6px rgba(220, 38, 38, 0.22);
+  }
+
+  .flight-mode-selector {
+    background: #d8e5f4;
+    border: 1px solid #b8cde6;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
+
+  .mode-btn {
+    color: #334155;
+  }
+
+  .mode-btn:hover {
+    color: #0f172a;
+    background: rgba(255, 255, 255, 0.6);
+  }
+
+  .mode-btn.active {
+    background: #ffffff;
+    color: #0369a1;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+  }
+
+  .mode-btn[data-mode="military"].active {
+    background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%);
+    color: #be123c;
+    border-color: #fda4af;
+  }
+
+  .mode-btn[data-mode="commercial"].active {
+    background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+    color: #0369a1;
+    border-color: #7dd3fc;
+  }
+
   .toolbar-group {
-    background: #f1f5f9;
-    border-color: #cbd5e1;
+    background: #dce8f6;
+    border-color: #bdd0e6;
   }
 
   .toolbar-group .btn-header {
-    color: #334155;
+    color: #1e293b;
   }
 
   .toolbar-group .btn-header:hover {
     background: #ffffff;
     color: #0f172a;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.08);
   }
 
   .toolbar-group .btn-header.fir-btn-active {
@@ -1334,180 +1397,304 @@ body {
 
   .polling-toggle-group,
   .countdown-box {
-    background: #f1f5f9;
-    border-color: #cbd5e1;
+    background: #ffffff;
+    border-color: #bfd2e8;
+    color: #1e293b;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
 
-  .flight-mode-selector {
-    background: #f1f5f9;
-    border-color: #cbd5e1;
-    box-shadow: none;
+  /* Layer 2: Soft Steel-Mist Telemetry Ribbon */
+  .stats-ribbon {
+    background: linear-gradient(180deg, #f4f7fb 0%, #eaeff6 100%);
+    border-bottom: 1px solid #cbd5e1;
+  }
+
+  .stat-item {
+    border-right-color: #d4deeb;
+  }
+
+  .stat-label {
+    color: #475569;
+  }
+
+  .news-ticker-pill {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+
+  .news-ticker-pill:hover {
+    border-color: #94a3b8;
+    background: #f8fafc;
+  }
+
+  .news-ticker-headline {
+    color: #1e293b;
+  }
+
+  /* Layer 3: Floating Map Pills, Legend & Bottom Command Dock */
+  .region-switcher,
+  .basemap-switcher {
+    background: rgba(241, 246, 253, 0.92);
+    border: 1px solid #c2d4e8;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.1);
+  }
+
+  .nav-pill-btn,
+  .basemap-btn {
+    color: #334155;
+  }
+
+  .nav-pill-btn:hover,
+  .basemap-btn:hover {
+    background: #ffffff;
+    color: #0f172a;
   }
 
   .nav-pill-btn.active,
   .basemap-btn.active {
-    background: #e0f2fe;
-    color: #0369a1;
+    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(2, 132, 199, 0.28);
+  }
+
+  .altitude-legend {
+    background: rgba(241, 246, 253, 0.92);
+    border: 1px solid #c2d4e8;
+    color: #1e293b;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.1);
+  }
+
+  /* Right Sidebar & Left Target Panel — Cool Slate Canvas so White Cards Pop */
+  .sidebar-hud {
+    background: #e9eff7;
+    border-left: 1px solid #c5d5e8;
+    box-shadow: -6px 0 22px rgba(15, 23, 42, 0.08);
+  }
+
+  .sidebar-header {
+    background: linear-gradient(180deg, #f3f7fc 0%, #e8eff8 100%);
+    border-bottom: 1px solid #cbd8e8;
+  }
+
+  .search-input-wrap input,
+  .country-select {
+    background: #ffffff;
+    border-color: #bfd0e4;
+    color: #0f172a;
+  }
+
+  .filter-pill,
+  .src-cmp-pill {
+    background: #ffffff;
+    border-color: #c5d5e8;
+    color: #334155;
+  }
+
+  .filter-pill.active,
+  .src-cmp-pill.active {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
   }
 
   .flight-card {
     background: #ffffff;
-    border-color: #e2e8f0;
+    border: 1px solid #d2deec;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
   }
 
   .flight-card:hover {
-    background: #f8fafc;
-    border-color: #cbd5e1;
+    background: #f8fbff;
+    border-color: #38bdf8;
+    box-shadow: 0 6px 16px rgba(2, 132, 199, 0.12);
   }
 
   .flight-card.active {
-    background: #f0f9ff;
+    background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
     border-color: #0284c7;
+    box-shadow: 0 6px 18px rgba(2, 132, 199, 0.18);
   }
 
   .card-route-row {
-    background: #f8fafc;
-    border-color: #e2e8f0;
-  }
-
-  .sidebar-hud {
-    box-shadow: -4px 0 18px rgba(15, 23, 42, 0.06);
-  }
-
-  .map-command-dock {
-    background: rgba(255, 255, 255, 0.94);
-    border-color: #cbd5e1;
-    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
-  }
-
-  .dock-btn {
+    background: #f1f6fc;
+    border-color: #d6e2f0;
     color: #334155;
   }
 
+  .target-detail-panel {
+    background: #eef3fa;
+    border-right: 1px solid #c5d5e8;
+    box-shadow: 6px 0 22px rgba(15, 23, 42, 0.08);
+  }
+
+  .detail-stat-box,
+  .route-detail-card {
+    background: #ffffff;
+    border: 1px solid #d2deec;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+
+  .btn-minimize-sidebar {
+    background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+    color: #ffffff;
+    border-color: #0369a1;
+    box-shadow: -3px 2px 12px rgba(2, 132, 199, 0.28);
+  }
+
+  /* Bottom Floating Command Dock */
+  .map-command-dock {
+    background: rgba(241, 246, 253, 0.94);
+    border: 1px solid #bdd0e6;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+  }
+
+  .dock-btn {
+    color: #1e293b;
+  }
+
   .dock-btn:hover {
-    background: #f1f5f9;
+    background: #ffffff;
     color: #0f172a;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
   }
 
   .dock-btn.fir-btn-active {
-    background: #ffedd5;
-    border-color: #fdba74;
+    background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+    border-color: #fb923c;
     color: #c2410c;
   }
 
   .dock-btn.kota-btn-active {
-    background: #e0f2fe;
-    border-color: #7dd3fc;
+    background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+    border-color: #38bdf8;
     color: #0369a1;
   }
 
   .dock-btn.indobox-btn-active {
-    background: #d1fae5;
-    border-color: #6ee7b7;
+    background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+    border-color: #34d399;
     color: #047857;
   }
 
   .dock-btn.btn-news-alert {
-    background: #fef2f2 !important;
-    border-color: #fca5a5 !important;
+    background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%) !important;
+    border-color: #f87171 !important;
     color: #b91c1c !important;
   }
 
   .dock-btn.btn-news-alert:hover {
-    background: #fee2e2 !important;
+    background: #fecaca !important;
     color: #991b1b !important;
   }
 
   .dock-source-group {
-    background: #f1f5f9;
-    border-color: #cbd5e1;
+    background: #dce7f5;
+    border-color: #bdd0e6;
+  }
+
+  .dock-src-btn {
+    color: #334155;
   }
 
   .dock-src-btn.active {
-    background: #e0f2fe;
-    border-color: #7dd3fc;
-    color: #0369a1;
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25);
   }
 
   .dock-src-btn.src-adsblol.active {
-    background: #d1fae5;
-    border-color: #6ee7b7;
-    color: #047857;
+    background: #059669;
+    border-color: #059669;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
   }
 
   .dock-src-btn.src-pushbuild.active {
-    background: #f3e8ff;
-    border-color: #d8b4fe;
-    color: #7e22ce;
+    background: #7c3aed;
+    border-color: #7c3aed;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(124, 58, 237, 0.25);
   }
 
-  /* Light Mode — Professional GEOINT News Drawer */
+  /* Light Mode — Professional GEOINT News Drawer (Layered Slate Canvas) */
   .news-drawer {
-    background: #f8fafc;
-    border-color: #cbd5e1;
-    box-shadow: 0 -16px 44px rgba(15, 23, 42, 0.14);
+    background: #e9eff7;
+    border-color: #bfd0e4;
+    box-shadow: 0 -16px 44px rgba(15, 23, 42, 0.16);
   }
 
-  .news-drawer-header,
+  .news-drawer-header {
+    background: linear-gradient(180deg, #eff5fc 0%, #e4edf8 100%);
+    border-color: #c5d6ea;
+  }
+
   .news-drawer-footer {
-    background: #ffffff;
-    border-color: #e2e8f0;
+    background: #f3f7fc;
+    border-color: #cbd8e8;
   }
 
   .news-toolbar {
-    background: #f8fafc;
-    border-color: #e2e8f0;
+    background: #eef3fa;
+    border-color: #cdd9e8;
   }
 
   .news-title-badge {
-    background: #fef2f2;
-    border-color: #fecaca;
-    color: #b91c1c;
+    background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
+    border-color: #f87171;
+    color: #991b1b;
   }
 
   .news-source-status {
-    background: #ecfdf5;
-    border-color: #a7f3d0;
+    background: #d1fae5;
+    border-color: #6ee7b7;
     color: #047857 !important;
   }
 
   .news-cat-btn {
     background: #ffffff;
-    border-color: #cbd5e1;
-    color: #475569;
+    border-color: #c2d4e8;
+    color: #334155;
   }
 
   .news-cat-btn:hover {
-    background: #f1f5f9;
+    background: #f1f6fc;
     color: #0f172a;
+    border-color: #94b4d8;
   }
 
   .news-cat-btn.active {
-    background: #e0f2fe;
-    border-color: #38bdf8;
-    color: #0369a1;
+    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+    border-color: #0369a1;
+    color: #ffffff;
+    box-shadow: 0 3px 10px rgba(2, 132, 199, 0.24);
+  }
+
+  .news-cat-btn.active .news-cat-dot {
+    background: #ffffff !important;
   }
 
   .news-search-box input {
     background: #ffffff;
-    border-color: #cbd5e1;
+    border-color: #bfd0e4;
     color: #0f172a;
   }
 
   .news-card {
     background: #ffffff;
-    border-color: #e2e8f0;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    border: 1px solid #d0ddec;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
   }
 
   .news-card:hover {
-    border-color: #38bdf8;
-    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.09);
+    border-color: #0284c7;
+    box-shadow: 0 12px 26px rgba(2, 132, 199, 0.14);
   }
 
   .news-card-media {
-    background: #f0f9ff;
-    border-color: #bae6fd;
+    background: #e0f2fe;
+    border-color: #7dd3fc;
     color: #0369a1;
   }
 
@@ -1517,58 +1704,64 @@ body {
 
   .news-card-date,
   .news-card-submeta {
-    color: #64748b;
-  }
-
-  .news-domain-pill {
-    background: #f1f5f9;
     color: #475569;
   }
 
+  .news-domain-pill {
+    background: #e9eff7;
+    color: #334155;
+  }
+
   .news-category-tag.plane {
-    background: #fef2f2;
-    border-color: #fecaca;
-    color: #b91c1c;
+    background: #fee2e2;
+    border-color: #fca5a5;
+    color: #991b1b;
   }
 
   .news-category-tag.helo {
-    background: #faf5ff;
-    border-color: #e9d5ff;
-    color: #7e22ce;
+    background: #f3e8ff;
+    border-color: #d8b4fe;
+    color: #6b21a8;
   }
 
   .news-category-tag.satellite {
-    background: #ecfeff;
-    border-color: #a5f3fc;
-    color: #0e7490;
+    background: #cffafe;
+    border-color: #67e8f9;
+    color: #155e75;
   }
 
   .news-category-tag.disaster {
-    background: #fffbeb;
-    border-color: #fde68a;
-    color: #b45309;
+    background: #fef3c7;
+    border-color: #fcd34d;
+    color: #92400e;
   }
 
   .btn-card-detail {
-    background: #ffffff;
+    background: #f8fafc;
     border-color: #cbd5e1;
     color: #334155;
   }
 
   .btn-card-detail:hover {
-    background: #f1f5f9;
+    background: #e2e8f0;
     color: #0f172a;
   }
 
   .btn-card-external {
-    background: #e0f2fe;
-    border-color: #7dd3fc;
-    color: #0369a1;
+    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+    border-color: #0369a1;
+    color: #ffffff;
   }
 
   .btn-card-external:hover {
-    background: #bae6fd;
-    color: #0c4a6e;
+    background: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+    color: #ffffff;
+  }
+
+  .news-modal-card {
+    background: #ffffff;
+    border-color: #bfd0e4;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
   }
 }
 
