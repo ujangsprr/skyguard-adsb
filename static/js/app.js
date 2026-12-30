@@ -2281,27 +2281,60 @@
   }
 
   // =========================================================================
-  // Pushbuild Military Source 2 Config Module
+  // Unified API Credentials Modal (OpenSky Network & Pushbuild)
   // =========================================================================
   async function openPushbuildConfigModal() {
     const backdrop = document.getElementById("pushbuildConfigBackdrop");
+    const inputOsId = document.getElementById("inputOpenSkyClientId");
+    const inputOsSec = document.getElementById("inputOpenSkyClientSecret");
+    const osStatusMsg = document.getElementById("openskyStatusMsg");
     const inputKey = document.getElementById("inputPushbuildApiKey");
     const statusMsg = document.getElementById("pushbuildStatusMsg");
     if (!backdrop) return;
 
+    if (inputOsSec) inputOsSec.value = "";
+    if (inputKey) inputKey.value = "";
+
+    if (osStatusMsg) {
+      osStatusMsg.textContent = "Memeriksa status OpenSky Network...";
+      osStatusMsg.className = "config-status-msg";
+    }
     if (statusMsg) {
-      statusMsg.textContent = "Memeriksa status Source Data ke-2...";
+      statusMsg.textContent = "Memeriksa status Pushbuild...";
       statusMsg.className = "config-status-msg";
     }
 
+    backdrop.style.display = "flex";
+
     try {
-      const res = await fetch("/api/pushbuild/config");
-      if (res.ok) {
-        const json = await res.json();
+      const [osRes, pbRes] = await Promise.all([
+        fetch("/api/opensky/config").catch(() => null),
+        fetch("/api/pushbuild/config").catch(() => null)
+      ]);
+
+      if (osRes && osRes.ok) {
+        const osJson = await osRes.json();
+        if (inputOsId) inputOsId.value = osJson.client_id || "";
+        if (osJson.has_credentials) {
+          const tokTxt = osJson.token_active ? "Token OAuth2 Aktif" : "Tersimpan";
+          const remTxt = (osJson.opensky_remaining !== null && osJson.opensky_remaining !== undefined)
+            ? ` · Sisa kuota: ${osJson.opensky_remaining}` : "";
+          if (osStatusMsg) osStatusMsg.textContent = `Status: ${tokTxt} (Secret: ${osJson.masked_secret})${remTxt}`;
+          if (inputOsSec) inputOsSec.placeholder = `Tersimpan: ${osJson.masked_secret} (Kosongkan jika tidak diubah)`;
+        } else {
+          if (osStatusMsg) {
+            osStatusMsg.textContent = "Status: Belum diatur. Masukkan Client ID & Client Secret OpenSky.";
+            osStatusMsg.className = "config-status-msg error";
+          }
+        }
+      }
+
+      if (pbRes && pbRes.ok) {
+        const json = await pbRes.json();
         if (json.has_key) {
           const errPart = json.last_error ? ` · Error: ${json.last_error}` : ` · ${json.last_count || 0} pesawat aktif`;
           if (statusMsg) statusMsg.textContent = `Status: Key Terpasang (${json.masked_key})${errPart}`;
-          if (inputKey) inputKey.placeholder = `Tersimpan: ${json.masked_key} (Ketik baru untuk mengganti)`;
+          if (inputKey) inputKey.placeholder = `Tersimpan: ${json.masked_key} (Kosongkan jika tidak diubah)`;
         } else {
           if (statusMsg) {
             statusMsg.textContent = "Status: Key belum diatur. Masukkan X-API-Key Pushbuild Anda.";
@@ -2310,10 +2343,9 @@
         }
       }
     } catch (e) {
+      if (osStatusMsg) osStatusMsg.textContent = "";
       if (statusMsg) statusMsg.textContent = "";
     }
-
-    backdrop.style.display = "flex";
   }
 
   function closePushbuildConfigModal() {
@@ -2322,45 +2354,100 @@
   }
 
   async function savePushbuildApiKey() {
+    const inputOsId = document.getElementById("inputOpenSkyClientId");
+    const inputOsSec = document.getElementById("inputOpenSkyClientSecret");
+    const osStatusMsg = document.getElementById("openskyStatusMsg");
     const inputKey = document.getElementById("inputPushbuildApiKey");
     const statusMsg = document.getElementById("pushbuildStatusMsg");
-    if (!inputKey) return;
 
-    const keyVal = inputKey.value.trim();
-    if (statusMsg) {
-      statusMsg.textContent = "Menyimpan & menyinkronkan Source 2 ke filter Military...";
-      statusMsg.className = "config-status-msg";
+    const osIdVal = (inputOsId?.value || "").trim();
+    const osSecVal = (inputOsSec?.value || "").trim();
+    const pbKeyVal = (inputKey?.value || "").trim();
+
+    let anyUpdated = false;
+    let allOk = true;
+
+    if (osIdVal || osSecVal) {
+      anyUpdated = true;
+      if (osStatusMsg) {
+        osStatusMsg.textContent = "Menyimpan & memverifikasi token OAuth2 OpenSky...";
+        osStatusMsg.className = "config-status-msg";
+      }
+      try {
+        const res = await fetch("/api/opensky/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clientId: osIdVal, clientSecret: osSecVal })
+        });
+        const json = await res.json();
+        if (json.status === "success") {
+          if (osStatusMsg) {
+            osStatusMsg.textContent = `✅ ${json.message || "OpenSky tersimpan."}`;
+            osStatusMsg.className = json.token_active ? "config-status-msg" : "config-status-msg error";
+          }
+        } else {
+          allOk = false;
+          if (osStatusMsg) {
+            osStatusMsg.textContent = `❌ ${json.message || "Gagal menyimpan OpenSky"}`;
+            osStatusMsg.className = "config-status-msg error";
+          }
+        }
+      } catch (err) {
+        allOk = false;
+        if (osStatusMsg) {
+          osStatusMsg.textContent = `❌ Error OpenSky: ${err.message}`;
+          osStatusMsg.className = "config-status-msg error";
+        }
+      }
     }
 
-    try {
-      const res = await fetch("/api/pushbuild/config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey: keyVal })
-      });
-      const json = await res.json();
-      if (json.status === "success") {
-        if (statusMsg) {
-          statusMsg.textContent = json.has_key
-            ? `✅ Tersimpan! Source 2 memuat ${json.last_count || 0} pesawat militer.`
-            : "Key dikosongkan. Source 2 dinonaktifkan.";
-          statusMsg.className = "config-status-msg";
+    if (pbKeyVal) {
+      anyUpdated = true;
+      if (statusMsg) {
+        statusMsg.textContent = "Menyimpan & menyinkronkan Pushbuild ke filter Military...";
+        statusMsg.className = "config-status-msg";
+      }
+      try {
+        const res = await fetch("/api/pushbuild/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ apiKey: pbKeyVal })
+        });
+        const json = await res.json();
+        if (json.status === "success") {
+          if (statusMsg) {
+            statusMsg.textContent = `✅ Tersimpan! Pushbuild memuat ${json.last_count || 0} pesawat militer.`;
+            statusMsg.className = "config-status-msg";
+          }
+        } else {
+          allOk = false;
+          if (statusMsg) {
+            statusMsg.textContent = `❌ ${json.message || "Gagal menyimpan Pushbuild"}`;
+            statusMsg.className = "config-status-msg error";
+          }
         }
-        setTimeout(() => {
-          closePushbuildConfigModal();
-          fetchFlights();
-        }, 1200);
-      } else {
+      } catch (err) {
+        allOk = false;
         if (statusMsg) {
-          statusMsg.textContent = `❌ ${json.message || "Gagal menyimpan key"}`;
+          statusMsg.textContent = `❌ Error Pushbuild: ${err.message}`;
           statusMsg.className = "config-status-msg error";
         }
       }
-    } catch (err) {
+    }
+
+    if (!anyUpdated) {
       if (statusMsg) {
-        statusMsg.textContent = `❌ Terjadi kesalahan: ${err.message}`;
+        statusMsg.textContent = "Isi minimal salah satu kolom (OpenSky atau Pushbuild) untuk menyimpan.";
         statusMsg.className = "config-status-msg error";
       }
+      return;
+    }
+
+    if (allOk) {
+      setTimeout(() => {
+        closePushbuildConfigModal();
+        fetchFlights();
+      }, 1200);
     }
   }
 
@@ -2369,6 +2456,8 @@
     const btnClose = document.getElementById("btnClosePushbuildModal");
     const btnCancel = document.getElementById("btnCancelPushbuildKey");
     const btnSave = document.getElementById("btnSavePushbuildKey");
+    const toggleOsVis = document.getElementById("btnToggleOsSecretVis");
+    const inputOsSec = document.getElementById("inputOpenSkyClientSecret");
     const toggleVis = document.getElementById("btnTogglePbKeyVis");
     const inputKey = document.getElementById("inputPushbuildApiKey");
     const backdrop = document.getElementById("pushbuildConfigBackdrop");
@@ -2377,6 +2466,11 @@
     if (btnClose) btnClose.addEventListener("click", closePushbuildConfigModal);
     if (btnCancel) btnCancel.addEventListener("click", closePushbuildConfigModal);
     if (btnSave) btnSave.addEventListener("click", savePushbuildApiKey);
+    if (toggleOsVis && inputOsSec) {
+      toggleOsVis.addEventListener("click", () => {
+        inputOsSec.type = (inputOsSec.type === "password") ? "text" : "password";
+      });
+    }
     if (toggleVis && inputKey) {
       toggleVis.addEventListener("click", () => {
         inputKey.type = (inputKey.type === "password") ? "text" : "password";

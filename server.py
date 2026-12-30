@@ -378,6 +378,42 @@ class OpenSkyAuth:
         except Exception as e:
             print(f"[AUTH ERROR] Failed reading credentials: {e}")
 
+    def save_credentials(self, client_id, client_secret):
+        """Save OpenSky OAuth2 clientId & clientSecret to credentials.json and refresh token."""
+        cid = (client_id or "").strip()
+        csec = (client_secret or "").strip()
+        with self.lock:
+            data = {}
+            if os.path.exists(self.creds_path):
+                try:
+                    with open(self.creds_path, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                except Exception:
+                    pass
+            if cid:
+                data["clientId"] = cid
+                self.client_id = cid
+            if csec:
+                data["clientSecret"] = csec
+                self.client_secret = csec
+            try:
+                with open(self.creds_path, "w", encoding="utf-8") as f:
+                    json.dump(data, f, indent=4)
+                self.access_token = None
+                self.token_expiry = 0
+                print(f"[AUTH] OpenSky credentials updated for client: {self.client_id}")
+            except Exception as e:
+                print(f"[AUTH ERROR] Failed saving OpenSky credentials: {e}")
+                return False, str(e)
+
+        # Immediately test token acquisition if both are present
+        if self.client_id and self.client_secret:
+            tok = self.get_token()
+            if tok:
+                return True, "Token OAuth2 OpenSky berhasil diverifikasi."
+            return True, "Kredensial tersimpan, namun gagal mengambil token OAuth2 (periksa Client ID/Secret)."
+        return True, "Kredensial OpenSky tersimpan."
+
     def get_token(self):
         with self.lock:
             now = time.time()
@@ -2771,6 +2807,20 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
             self._send_json(result)
             return
 
+        elif path == "/api/opensky/config":
+            cid = auth.client_id or ""
+            csec = auth.client_secret or ""
+            masked_sec = f"{csec[:4]}...{csec[-4:]}" if len(csec) > 8 else ("Active" if csec else "")
+            self._send_json({
+                "status": "success",
+                "has_credentials": bool(cid and csec),
+                "client_id": cid,
+                "masked_secret": masked_sec,
+                "token_active": bool(auth.access_token and time.time() < auth.token_expiry),
+                "opensky_remaining": flight_service.opensky_remaining
+            })
+            return
+
         elif path == "/api/pushbuild/config":
             pb = flight_service.pushbuild
             self._send_json({
@@ -2838,6 +2888,27 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
                 notes = payload.get("notes", "")
                 ok = db_manager.set_custom_aircraft(icao, priority=priority, tag=tag, notes=notes)
                 self._send_json({"status": "success" if ok else "error", "icao24": icao})
+            except Exception as e:
+                self._send_json({"status": "error", "message": str(e)}, 400)
+            return
+        elif self.path == "/api/opensky/config":
+            try:
+                content_length = int(self.headers.get("Content-Length", 0))
+                body = self.rfile.read(content_length)
+                payload = json.loads(body.decode("utf-8")) if body else {}
+                new_cid = payload.get("clientId", "")
+                new_csec = payload.get("clientSecret", "")
+                ok, msg = auth.save_credentials(new_cid, new_csec)
+                token_ok = bool(auth.access_token and time.time() < auth.token_expiry)
+                if ok and token_ok:
+                    threading.Thread(target=flight_service.fetch_from_opensky, daemon=True).start()
+                self._send_json({
+                    "status": "success" if ok else "error",
+                    "has_credentials": bool(auth.client_id and auth.client_secret),
+                    "client_id": auth.client_id or "",
+                    "token_active": token_ok,
+                    "message": msg
+                })
             except Exception as e:
                 self._send_json({"status": "error", "message": str(e)}, 400)
             return

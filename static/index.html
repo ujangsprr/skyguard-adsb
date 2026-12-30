@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SkyGuard — Airspace Intelligence &amp; Multi-Source ADS-B Radar</title>
+  <title>SkyGuard - Airspace Intelligence &amp; Multi-Source ADS-B Radar</title>
   <meta name="description"
     content="Professional real-time multi-source military & commercial flight tracking radar powered by OpenSky, ADSB.lol, Pushbuild, and verified aircraft databases.">
   <meta name="theme-color" content="#0b1120">
@@ -56,11 +56,13 @@
       <div class="logo-group">
         <div class="radar-logo-icon" id="radarLogo" aria-hidden="true">
           <svg viewBox="0 0 32 32" fill="none">
-            <circle cx="16" cy="16" r="12" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.5"/>
-            <circle cx="16" cy="16" r="7.5" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.3"/>
-            <path d="M16 16 L16 4 A12 12 0 0 1 26.5 10.5 Z" fill="currentColor" fill-opacity="0.22"/>
-            <line x1="16" y1="16" x2="25" y2="9.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-            <path d="M16 9 L17.6 14 L22.2 16.5 L22.2 18 L17.6 17 L17 21.2 L19.2 22.8 L19.2 23.8 L16 23 L12.8 23.8 L12.8 22.8 L15 21.2 L14.4 17 L9.8 18 L9.8 16.5 L14.4 14 Z" fill="currentColor"/>
+            <circle cx="16" cy="16" r="12" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.5" />
+            <circle cx="16" cy="16" r="7.5" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.3" />
+            <path d="M16 16 L16 4 A12 12 0 0 1 26.5 10.5 Z" fill="currentColor" fill-opacity="0.22" />
+            <line x1="16" y1="16" x2="25" y2="9.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            <path
+              d="M16 9 L17.6 14 L22.2 16.5 L22.2 18 L17.6 17 L17 21.2 L19.2 22.8 L19.2 23.8 L16 23 L12.8 23.8 L12.8 22.8 L15 21.2 L14.4 17 L9.8 18 L9.8 16.5 L14.4 14 Z"
+              fill="currentColor" />
           </svg>
         </div>
         <div class="title-area">
@@ -408,13 +410,16 @@
         <button class="dock-btn dock-src-btn active" data-source="all" title="Tampilkan gabungan semua sumber ADS-B">
           <span>All Src</span><span class="dock-src-cnt" id="dockSrcAll">0</span>
         </button>
-        <button class="dock-btn dock-src-btn src-opensky" data-source="opensky" title="Tampilkan HANYA data dari OpenSky Network">
+        <button class="dock-btn dock-src-btn src-opensky" data-source="opensky"
+          title="Tampilkan HANYA data dari OpenSky Network">
           <span>OpenSky</span><span class="dock-src-cnt" id="dockSrcOpenSky">0</span>
         </button>
-        <button class="dock-btn dock-src-btn src-adsblol" data-source="adsb.lol" title="Tampilkan HANYA data dari ADSB.lol">
+        <button class="dock-btn dock-src-btn src-adsblol" data-source="adsb.lol"
+          title="Tampilkan HANYA data dari ADSB.lol">
           <span>ADSB.lol</span><span class="dock-src-cnt" id="dockSrcAdsbLol">0</span>
         </button>
-        <button class="dock-btn dock-src-btn src-pushbuild" data-source="pushbuild" title="Tampilkan HANYA data dari Pushbuild">
+        <button class="dock-btn dock-src-btn src-pushbuild" data-source="pushbuild"
+          title="Tampilkan HANYA data dari Pushbuild">
           <span>Pushbuild</span><span class="dock-src-cnt" id="dockSrcPushbuild">0</span>
         </button>
       </div>
@@ -633,11 +638,19 @@
       </div>
       <div class="news-drawer-actions">
         <button class="btn-news-action" id="btnNewsRefresh" title="Segarkan Data Berita">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10" />
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+          </svg>
           <span>Segarkan</span>
         </button>
         <button class="btn-news-action btn-close-red" id="btnCloseNewsDrawer" title="Tutup Menu Berita">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
           <span>Tutup</span>
         </button>
       </div>
@@ -664,8 +677,13 @@
       </div>
 
       <div class="news-search-box">
-        <svg class="news-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" id="newsSearchInput" placeholder="Cari ruang udara, pesawat, drone, satelit, geospasial, gempa..." />
+        <svg class="news-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        <input type="text" id="newsSearchInput"
+          placeholder="Cari ruang udara, pesawat, drone, satelit, geospasial, gempa..." />
         <button id="btnClearNewsSearch" class="btn-clear-search" style="display:none;"
           title="Hapus pencarian">✕</button>
       </div>
