@@ -219,6 +219,10 @@
     window.clearTimeout(mapLayoutTimer);
     mapLayoutTimer = window.setTimeout(() => {
       map?.invalidateSize({ pan: panCenter });
+      const activeRegion = document.querySelector(".nav-pill-btn.active")?.dataset?.region;
+      if (panCenter && activeRegion === "fir_indonesia" && !selectedIcao) {
+        fitIndonesiaBounds(true);
+      }
     }, 280);
   }
 
@@ -318,13 +322,35 @@
     return { playRadarBeep, playTargetLock, playEmergencyAlarm };
   })();
 
-  // Initialize Map (Default centered on FIR Indonesia)
+  function fitIndonesiaBounds(animate = false) {
+    if (!map) return;
+    const bounds = [
+      [INDONESIA_OUTER_BOX.south, INDONESIA_OUTER_BOX.west],
+      [INDONESIA_OUTER_BOX.north, INDONESIA_OUTER_BOX.east]
+    ];
+    map.fitBounds(bounds, {
+      paddingTopLeft: [64, 62],
+      paddingBottomRight: [64, 76],
+      maxZoom: 5.5,
+      animate: animate,
+      duration: animate ? 0.85 : 0
+    });
+  }
+
+  // Initialize Map (Default centered symmetrically on Indonesia & Outer Box)
   function initMap() {
     map = L.map("radarMap", {
-      center: [-2.5, 118.0],
-      zoom: 5,
+      center: [-3.0, 116.5],
+      zoom: 4.75,
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
       zoomControl: true,
       attributionControl: false
+    });
+
+    window.requestAnimationFrame(() => {
+      map.invalidateSize({ pan: false });
+      fitIndonesiaBounds(false);
     });
 
     // Initialize with theme-aware basemap
@@ -1718,9 +1744,13 @@
         if (regionKey !== "fir_indonesia" && filters.indoBoxOnly) {
           setIndoBoxActive(false);
         }
-        const reg = REGIONS[regionKey];
-        if (reg) {
-          map.flyTo([reg.lat, reg.lon], reg.zoom, { duration: 1.2 });
+        if (regionKey === "fir_indonesia") {
+          fitIndonesiaBounds(true);
+        } else {
+          const reg = REGIONS[regionKey];
+          if (reg) {
+            map.flyTo([reg.lat, reg.lon], reg.zoom, { duration: 1.2 });
+          }
         }
       });
     });
