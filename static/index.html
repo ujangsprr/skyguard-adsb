@@ -477,9 +477,9 @@
           <span id="audioStatusText">Audio</span>
         </button>
         <button class="dock-btn" id="btnPushbuildConfig"
-          title="Konfigurasi Source Data ke-2 (Pushbuild Military Aircraft Tracker)">
+          title="Konfigurasi API Keys (OpenSky Network &amp; Pushbuild)">
           <span id="pushbuildBtnDot" class="src2-dot"></span>
-          <span>Src 2</span>
+          <span>API Keys</span>
         </button>
         <a href="/docs.html" target="_blank" class="dock-btn" style="text-decoration:none;"
           title="Open REST API Documentation">
@@ -739,22 +739,44 @@
     </div>
   </div>
 
-  <!-- Pushbuild Military Source 2 Configuration Modal -->
+  <!-- Unified API Credentials Modal (OpenSky Network & Pushbuild) -->
   <div class="news-modal-backdrop" id="pushbuildConfigBackdrop" style="display:none;">
-    <div class="news-modal-card config-card" id="pushbuildConfigModal">
+    <div class="news-modal-card config-card" id="pushbuildConfigModal" style="max-width:540px;">
       <div class="news-modal-header">
         <div class="news-modal-meta">
-          <span class="news-modal-media">SOURCE DATA KE-2 · MILITARY</span>
+          <span class="news-modal-media">API CREDENTIALS &middot; MULTI-SOURCE RADAR</span>
         </div>
         <button class="btn-modal-close" id="btnClosePushbuildModal">✕</button>
       </div>
-      <h3 class="news-modal-title">Pushbuild Military Aircraft Tracker</h3>
+      <h3 class="news-modal-title">Konfigurasi API OpenSky &amp; Pushbuild</h3>
       <p class="news-config-desc">
-        Hubungkan endpoint <code>POST https://api.pushbuild.com/military-aircraft-tracker/run</code> sebagai
-        <strong>Source Data ke-2</strong> yang otomatis digabungkan ke filter <strong>MILITARY</strong>.
+        Atur kredensial sumber radar langsung dari UI. Semua key disimpan lokal di <code>credentials.json</code>.
+        Biarkan kolom kosong jika tidak ingin mengubah kredensial yang sudah terpasang.
       </p>
 
+      <!-- Section 1: OpenSky Network -->
+      <div class="news-config-form" style="margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--border-subtle);">
+        <div style="font-size:0.74rem;font-weight:700;letter-spacing:0.05em;color:var(--accent-cyan);margin-bottom:8px;">
+          1. OPENSKY NETWORK (OAUTH2 CLIENT CREDENTIALS)
+        </div>
+        <label for="inputOpenSkyClientId" class="config-label">OpenSky Client ID (<code>clientId</code>):</label>
+        <div class="config-input-group" style="margin-bottom:8px;">
+          <input type="text" id="inputOpenSkyClientId" placeholder="Masukkan OpenSky Client ID..." autocomplete="off" />
+        </div>
+        <label for="inputOpenSkyClientSecret" class="config-label">OpenSky Client Secret (<code>clientSecret</code>):</label>
+        <div class="config-input-group">
+          <input type="password" id="inputOpenSkyClientSecret" placeholder="Masukkan OpenSky Client Secret..." autocomplete="off" />
+          <button type="button" class="btn-toggle-vis" id="btnToggleOsSecretVis"
+            title="Lihat / Sembunyikan Secret">👁️</button>
+        </div>
+        <p class="config-status-msg" id="openskyStatusMsg"></p>
+      </div>
+
+      <!-- Section 2: Pushbuild Military -->
       <div class="news-config-form">
+        <div style="font-size:0.74rem;font-weight:700;letter-spacing:0.05em;color:#a855f7;margin-bottom:8px;">
+          2. PUSHBUILD MILITARY TRACKER (SOURCE DATA KE-2)
+        </div>
         <label for="inputPushbuildApiKey" class="config-label">Pushbuild API Key (<code>X-API-Key</code>):</label>
         <div class="config-input-group">
           <input type="password" id="inputPushbuildApiKey" placeholder="Masukkan API_KEY_PUSHBUILD_ANDA..."
@@ -766,7 +788,7 @@
       </div>
 
       <div class="news-modal-footer">
-        <button class="btn-news-save" id="btnSavePushbuildKey">Simpan & Sinkronkan</button>
+        <button class="btn-news-save" id="btnSavePushbuildKey">Simpan &amp; Sinkronkan</button>
         <button class="btn-news-action" id="btnCancelPushbuildKey">Batal</button>
       </div>
     </div>
