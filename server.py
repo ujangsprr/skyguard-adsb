@@ -2157,6 +2157,129 @@ class IndonesianNewsService:
                 print(f"[NEWS ERROR] Failed to save rapidApiKey: {e}")
                 return False
 
+    def _fetch_google_news_rss(self, search_query, category="all", page=1, per_page=10):
+        """Fetch live Indonesian news via Google News Indonesia RSS (free, real-time, no API key needed)."""
+        import xml.etree.ElementTree as ET
+        import email.utils
+        import hashlib
+        import html
+        import re
+
+        rss_url = f"https://news.google.com/rss/search?{urllib.parse.urlencode({'q': search_query, 'hl': 'id', 'gl': 'ID', 'ceid': 'ID:id'})}"
+        req = urllib.request.Request(
+            rss_url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; SkyGuardRadar/2.0)",
+                "Accept": "application/rss+xml, application/xml, text/xml"
+            }
+        )
+        with urllib.request.urlopen(req, timeout=12, context=_SSL_CTX) as resp:
+            xml_bytes = resp.read()
+
+        root = ET.fromstring(xml_bytes)
+        items = root.findall(".//item")
+        now_dt = datetime.datetime.now(datetime.timezone.utc)
+        parsed = []
+
+        for it in items:
+            raw_title = html.unescape((it.findtext("title") or "").strip())
+            link = (it.findtext("link") or "").strip()
+            pub_raw = (it.findtext("pubDate") or "").strip()
+            desc_raw = html.unescape((it.findtext("description") or "").strip())
+            src_el = it.find("source")
+            media = (src_el.text or "").strip() if src_el is not None else "Berita Indonesia"
+
+            # Clean trailing " - MediaName" from Google News titles
+            title = raw_title
+            if media and title.endswith(f" - {media}"):
+                title = title[: -(len(media) + 3)].strip()
+
+            # Strip HTML tags from description to build clean summary
+            clean_desc = re.sub(r"<[^>]+>", " ", desc_raw)
+            clean_desc = re.sub(r"\s+", " ", clean_desc).strip()
+            if not clean_desc or clean_desc == raw_title:
+                clean_desc = f"Laporan terbaru dari {media} terkait: {title}."
+
+            ts_sort = 0
+            pub_wib_str = pub_raw
+            pub_iso = ""
+            is_recent = False
+            try:
+                dt_utc = email.utils.parsedate_to_datetime(pub_raw)
+                if dt_utc.tzinfo is None:
+                    dt_utc = dt_utc.replace(tzinfo=datetime.timezone.utc)
+                ts_sort = int(dt_utc.timestamp())
+                dt_wib = dt_utc.astimezone(WIB_TZ)
+                pub_wib_str = dt_wib.strftime("%d %b %Y %H:%M WIB")
+                pub_iso = dt_utc.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                is_recent = (now_dt - dt_utc).total_seconds() <= 172800  # 48h
+            except Exception:
+                pass
+
+            art_id = "rss-" + hashlib.md5((link or title).encode("utf-8")).hexdigest()[:12]
+            inferred_cat = category
+            if inferred_cat == "all":
+                low = f"{title} {clean_desc}".lower()
+                if "helikopter" in low or "heli " in low:
+                    inferred_cat = "helo"
+                elif "pesawat" in low or "penerbangan" in low or "bandara" in low or "maskapai" in low:
+                    inferred_cat = "plane"
+                else:
+                    inferred_cat = "disaster"
+
+            art_obj = {
+                "id": art_id,
+                "category": inferred_cat,
+                "title": title,
+                "summary": clean_desc,
+                "content": f"{clean_desc}\n\nSumber resmi: {media} ({pub_wib_str}). Klik tombol 'Buka di Sumber Asli' di bawah untuk membaca artikel selengkapnya.",
+                "published_date": pub_wib_str,
+                "published_date_utc": pub_iso,
+                "media": media,
+                "url": link,
+                "is_recent": is_recent,
+                "_ts": ts_sort
+            }
+            parsed.append(art_obj)
+
+        # Sort newest first
+        parsed.sort(key=lambda x: x["_ts"], reverse=True)
+
+        # Store in detail cache for instant modal open
+        now = time.time()
+        with self.lock:
+            for a in parsed[:60]:
+                clean_a = {k: v for k, v in a.items() if k != "_ts"}
+                self.detail_cache[clean_a["id"]] = (now, {
+                    "status": "success",
+                    "is_fallback": False,
+                    "source": "google_news_rss",
+                    "data": {"articles": [clean_a]}
+                })
+
+        total = len(parsed)
+        start_idx = max(0, (page - 1) * per_page)
+        end_idx = start_idx + per_page
+        sliced = [{k: v for k, v in a.items() if k != "_ts"} for a in parsed[start_idx:end_idx]]
+        total_pages = max(1, math.ceil(total / per_page)) if per_page > 0 else 1
+
+        return {
+            "status": "success",
+            "is_fallback": False,
+            "source": "google_news_rss",
+            "api_key_configured": True,
+            "data": {
+                "articles": sliced,
+                "pagination": {
+                    "current_page": page,
+                    "per_page": per_page,
+                    "total": total,
+                    "total_pages": total_pages,
+                    "has_more": (page < total_pages)
+                }
+            }
+        }
+
     def search_news(self, query=None, category="all", page=1, per_page=10):
         category = category if category in self.DEFAULT_QUERIES else "all"
         if not query or not query.strip():
@@ -2172,39 +2295,43 @@ class IndonesianNewsService:
                 if (now - ts) < self.cache_ttl:
                     return cached_data
 
-        # If no API key configured, return fallback news immediately
-        if not self.api_key:
-            return self._get_fallback_news(category=category, query=query, page=page, per_page=per_page, reason="missing_key")
-
-        # Query RapidAPI
-        url = f"{self.BASE_URL}/api/search?{urllib.parse.urlencode({'query': search_query, 'page': page, 'per_page': per_page})}"
-        req = urllib.request.Request(
-            url,
-            headers={
-                "Accept": "application/json",
-                "x-rapidapi-host": self.RAPIDAPI_HOST,
-                "x-rapidapi-key": self.api_key,
-                "User-Agent": "SkyGuard-Sentinel/2.0"
-            }
-        )
-
+        # 1. Primary Live Engine: Google News Indonesia RSS (Real-Time, Free, No API Key Required)
         try:
-            with urllib.request.urlopen(req, timeout=12, context=_SSL_CTX) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                if data.get("status") == "success":
-                    data["is_fallback"] = False
-                    data["api_key_configured"] = True
-                    with self.lock:
-                        self.cache[cache_key] = (now, data)
-                    return data
-                else:
-                    return self._get_fallback_news(category=category, query=query, page=page, per_page=per_page, reason="api_error")
-        except urllib.error.HTTPError as he:
-            print(f"[NEWS API HTTP ERROR] {he.code}: {he.reason}")
-            return self._get_fallback_news(category=category, query=query, page=page, per_page=per_page, reason=f"http_{he.code}")
+            rss_data = self._fetch_google_news_rss(search_query, category=category, page=page, per_page=per_page)
+            if rss_data.get("data", {}).get("articles"):
+                with self.lock:
+                    self.cache[cache_key] = (now, rss_data)
+                return rss_data
         except Exception as e:
-            print(f"[NEWS API NETWORK ERROR] {e}")
-            return self._get_fallback_news(category=category, query=query, page=page, per_page=per_page, reason="network_error")
+            print(f"[NEWS RSS WARN] Google News RSS fetch error ({e}). Trying fallback...")
+
+        # 2. Secondary fallback: RapidAPI if key configured
+        if self.api_key:
+            url = f"{self.BASE_URL}/api/search?{urllib.parse.urlencode({'query': search_query, 'page': page, 'per_page': per_page})}"
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "Accept": "application/json",
+                    "x-rapidapi-host": self.RAPIDAPI_HOST,
+                    "x-rapidapi-key": self.api_key,
+                    "User-Agent": "SkyGuard-Sentinel/2.0"
+                }
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=12, context=_SSL_CTX) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    if data.get("status") == "success":
+                        data["is_fallback"] = False
+                        data["source"] = "rapidapi"
+                        data["api_key_configured"] = True
+                        with self.lock:
+                            self.cache[cache_key] = (now, data)
+                        return data
+            except Exception as e:
+                print(f"[NEWS API FALLBACK WARN] {e}")
+
+        # 3. Offline backup feed
+        return self._get_fallback_news(category=category, query=query, page=page, per_page=per_page, reason="offline_fallback")
 
     def get_article_detail(self, article_id):
         if not article_id:

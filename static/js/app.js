@@ -1947,8 +1947,11 @@
 
         if (statusEl) {
           if (json.is_fallback) {
-            statusEl.textContent = json.api_key_configured ? "Radar Backup Feed" : "Radar Feed Standby (Key Belum Diatur)";
+            statusEl.textContent = "Radar Backup Feed (Offline)";
             statusEl.style.color = "var(--accent-amber)";
+          } else if (json.source === "google_news_rss") {
+            statusEl.textContent = "Live Berita Indonesia (RSS)";
+            statusEl.style.color = "var(--accent-green)";
           } else {
             statusEl.textContent = "RapidAPI Live Feed";
             statusEl.style.color = "var(--accent-green)";
