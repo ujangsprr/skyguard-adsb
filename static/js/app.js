@@ -1125,16 +1125,20 @@
     // The flight list remains available from its edge handle.
     if (window.matchMedia("(max-width: 1280px)").matches) {
       isSidebarCollapsed = true;
+      document.querySelector(".main-viewport").classList.add("sidebar-collapsed");
       document.getElementById("sidebarHud").classList.add("collapsed");
-      document.getElementById("btnMinimizeSidebar").textContent = "⟨";
+      document.getElementById("btnMinimizeSidebar").textContent = "‹";
     }
-    refreshMapLayout();
+    map?.invalidateSize({ pan: false });
 
     updateDetailPanel(flight);
 
     if (shouldFly && Number.isFinite(flight.lat) && Number.isFinite(flight.lon)) {
-      map.flyTo([flight.lat, flight.lon], Math.max(map.getZoom(), 7), {
-        duration: 1.0
+      window.requestAnimationFrame(() => {
+        map?.invalidateSize({ pan: false });
+        map.flyTo([flight.lat, flight.lon], Math.max(map.getZoom(), 7), {
+          duration: 0.9
+        });
       });
     }
 

@@ -1356,14 +1356,24 @@ class MilitaryFlightService:
         operator = str(item.get("operator") or item.get("ownOp") or item.get("mil_operator") or "").strip()
         country = str(item.get("country") or item.get("country_name") or "").strip()
 
-        # Coordinates
+        # Coordinates (with lastPosition fallback for ADSB.lol / readsb)
         lat_raw = item.get("latitude") if item.get("latitude") is not None else item.get("lat")
         lon_raw = item.get("longitude") if item.get("longitude") is not None else item.get("lon")
+        if (lat_raw is None or lon_raw is None) and isinstance(item.get("lastPosition"), dict):
+            lp = item["lastPosition"]
+            if lat_raw is None:
+                lat_raw = lp.get("lat")
+            if lon_raw is None:
+                lon_raw = lp.get("lon")
         try:
             lat = float(lat_raw) if lat_raw is not None else None
             lon = float(lon_raw) if lon_raw is not None else None
         except (ValueError, TypeError):
             lat, lon = None, None
+
+        # Skip positionless Mode-S frames that cannot be plotted or clicked on the map
+        if lat is None or lon is None or not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+            return None
 
         # Altitude (feet) & on_ground
         alt_raw = item.get("altitude")
