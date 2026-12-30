@@ -1764,34 +1764,35 @@ svg:focus,
   border-radius: 2px;
 }
 
-/* Sidebar minimize button (high-contrast edge handle) */
+/* Sidebar minimize button (slim minimalist edge handle) */
 .sidebar-minimize-btn {
   position: absolute;
-  left: -24px;
+  left: -14px;
   top: 50%;
   transform: translateY(-50%);
-  width: 24px;
-  height: 68px;
-  background: var(--bg-card);
-  border: 1px solid rgba(56, 189, 248, 0.45);
+  width: 14px;
+  height: 44px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
   border-right: none;
-  color: #38bdf8;
+  color: var(--text-muted);
   cursor: pointer;
-  font-size: 0.9rem;
-  font-weight: 700;
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px 0 0 8px;
+  border-radius: 5px 0 0 5px;
   z-index: 1100;
-  box-shadow: -4px 0 12px rgba(0, 0, 0, 0.35);
+  box-shadow: -2px 0 6px rgba(0, 0, 0, 0.16);
   transition: color 0.15s, background 0.15s, left 0.25s ease, width 0.15s;
 }
 
 .sidebar-minimize-btn:hover {
-  color: #ffffff;
-  background: #0284c7;
-  border-color: #38bdf8;
+  color: var(--accent-cyan);
+  background: var(--bg-card-hover);
+  border-color: var(--accent-cyan);
 }
 
 /* When sidebar is collapsed (slides smoothly to the right) */
@@ -1811,11 +1812,10 @@ svg:focus,
 }
 
 .sidebar-hud.collapsed .sidebar-minimize-btn {
-  left: -26px;
-  width: 26px;
-  background: #0284c7;
-  color: #ffffff;
-  border-color: #38bdf8;
+  left: -16px;
+  width: 16px;
+  color: var(--accent-cyan);
+  border-color: rgba(56, 189, 248, 0.45);
 }
 
 .btn-header.panel-btn-active {
@@ -2219,15 +2219,15 @@ svg:focus,
   /* ── Sidebar Collapse Button ─────────────────────────────────── */
   .sidebar-minimize-btn {
     background: #ffffff;
-    border-color: #0284c7;
-    color: #0284c7;
-    box-shadow: -3px 0 12px rgba(15, 23, 42, 0.18);
+    border-color: #cbd5e1;
+    color: #64748b;
+    box-shadow: -2px 0 6px rgba(15, 23, 42, 0.08);
   }
   .sidebar-minimize-btn:hover,
   .sidebar-hud.collapsed .sidebar-minimize-btn {
-    background: #0284c7;
-    color: #ffffff;
-    border-color: #0369a1;
+    background: #f8fafc;
+    color: #0284c7;
+    border-color: #0284c7;
   }
 
   /* ── Telemetry Drawer ────────────────────────────────────────── */

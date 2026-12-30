@@ -1655,7 +1655,7 @@
       const hdrTxt = document.getElementById("sidebarToggleText");
       if (sidebar) sidebar.classList.toggle("collapsed", isSidebarCollapsed);
       if (minBtn) {
-        minBtn.textContent = isSidebarCollapsed ? "❮" : "❯";
+        minBtn.textContent = isSidebarCollapsed ? "‹" : "›";
         minBtn.title = isSidebarCollapsed ? "Buka Panel Kanan ke Kiri" : "Tutup Panel Kanan ke Kanan";
       }
       if (hdrBtn) hdrBtn.classList.toggle("panel-btn-active", !isSidebarCollapsed);
