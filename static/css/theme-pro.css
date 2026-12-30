@@ -1,0 +1,836 @@
+/* ==========================================================================
+   SkyGuard Sentinel — Executive Aviation Operations Design System (Pro)
+   Clean, unified, high-contrast dark & light aerospace interface
+   ========================================================================== */
+
+:root {
+  /* Refined Obsidian / Slate Dark Palette */
+  --bg-primary: #0b0f17;
+  --bg-secondary: #111722;
+  --bg-card: #161e2e;
+  --bg-card-hover: #1d273b;
+  --bg-card-active: #24314a;
+
+  --surface-glass: rgba(17, 23, 34, 0.84);
+  --surface-glass-strong: rgba(15, 20, 30, 0.94);
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.28);
+  --border-focus: #38bdf8;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.52);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --header-height: 58px;
+  --stats-bar-height: 42px;
+}
+
+:root[data-theme="light"],
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  /* Crisp Arctic / Aviation Operations Light Palette */
+  --bg-primary: #f1f5f9;
+  --bg-secondary: #ffffff;
+  --bg-card: #f8fafc;
+  --bg-card-hover: #f1f5f9;
+  --bg-card-active: #e2e8f0;
+
+  --surface-glass: rgba(255, 255, 255, 0.88);
+  --surface-glass-strong: rgba(255, 255, 255, 0.96);
+  --border-subtle: rgba(15, 23, 42, 0.1);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --border-focus: #0284c7;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 18px 48px rgba(15, 23, 42, 0.14);
+}
+
+/* Global Typography & Tabular Numerals */
+body {
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.stat-val,
+.countdown-num,
+.telemetry-item span,
+.telemetry-grid,
+.telemetry-table,
+.card-icao-badge,
+.target-icao,
+.src-pill span {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Modern Thin Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text-dim);
+}
+
+/* ==========================================================================
+   1. Top Command Header & Grouped Toolbar
+   ========================================================================== */
+.top-header {
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  height: var(--header-height);
+  padding-inline: 16px;
+  gap: 12px;
+}
+
+.radar-logo-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(14, 165, 233, 0.08));
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.title-area h1 {
+  font-size: 0.94rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.title-area .tag-mil {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.title-area p {
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+  margin-top: 1px;
+}
+
+/* Segmented Flight Mode Switcher */
+.flight-mode-selector {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 3px;
+  gap: 2px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.mode-btn {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 5px 11px;
+  border-radius: 5px;
+  transition: all 0.16s ease;
+}
+
+/* Status Pill & Countdown */
+.polling-toggle-group {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 3px 8px;
+  height: 30px;
+}
+
+.status-pill {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.countdown-box {
+  height: 30px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  min-width: 38px;
+}
+
+/* Grouped Action Toolbar */
+.refresh-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 2px;
+  gap: 2px;
+}
+
+.toolbar-group .btn-header {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 5px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.toolbar-group .btn-header:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-main);
+}
+
+.toolbar-group .btn-header.fir-btn-active {
+  background: rgba(249, 115, 22, 0.14);
+  border-color: rgba(249, 115, 22, 0.35);
+  color: #fb923c;
+  font-weight: 600;
+}
+
+.toolbar-group .btn-header.kota-btn-active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #38bdf8;
+  font-weight: 600;
+}
+
+.toolbar-group .btn-header.panel-btn-active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #38bdf8;
+  font-weight: 600;
+}
+
+.toolbar-group .btn-header.btn-news-alert {
+  background: rgba(239, 68, 68, 0.12) !important;
+  border-color: rgba(239, 68, 68, 0.35) !important;
+  color: #f87171 !important;
+  font-weight: 600;
+}
+
+.toolbar-group .btn-header.btn-news-alert:hover {
+  background: rgba(239, 68, 68, 0.22) !important;
+  color: #ffffff !important;
+}
+
+.ui-ico {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+/* ==========================================================================
+   2. Telemetry Overview Ribbon (Stats Strip)
+   ========================================================================== */
+.stats-strip {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0 16px;
+  gap: 14px;
+  height: var(--stats-bar-height);
+}
+
+.stat-item {
+  padding: 3px 6px;
+  border-radius: 5px;
+  transition: background 0.15s ease;
+}
+
+.stat-item.clickable:hover {
+  background: var(--bg-card-hover);
+}
+
+.stat-content {
+  gap: 7px;
+  align-items: baseline;
+}
+
+.stat-label {
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.stat-val {
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.stat-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--border-subtle);
+}
+
+.news-ticker-pill {
+  height: 26px;
+  border-radius: 6px;
+  padding: 0 10px 0 4px;
+  background: rgba(239, 68, 68, 0.07);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+}
+
+.news-ticker-badge {
+  border-radius: 4px;
+  font-size: 0.58rem;
+  padding: 2px 6px;
+}
+
+.news-ticker-marquee {
+  font-size: 0.71rem;
+  font-weight: 500;
+}
+
+.emergency-alert-banner {
+  border-radius: 6px;
+  height: 26px;
+  padding: 0 10px;
+}
+
+/* ==========================================================================
+   3. Frosted Glass Map Floating Controls (Collision-Free)
+   ========================================================================== */
+.map-quick-nav,
+.map-basemap-ctrl,
+.altitude-legend {
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.map-quick-nav {
+  top: 12px;
+  left: 52px;
+  right: auto;
+  max-width: calc(100% - var(--sidebar-width) - 295px);
+  padding: 3px;
+  gap: 2px;
+}
+
+.map-basemap-ctrl {
+  top: 12px;
+  right: calc(var(--sidebar-width) + 14px);
+  padding: 3px;
+  gap: 2px;
+}
+
+.nav-pill-btn,
+.basemap-btn {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 5px 9px;
+  border-radius: 5px;
+  transition: all 0.15s ease;
+}
+
+.nav-pill-btn.active,
+.basemap-btn.active {
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--accent-cyan);
+}
+
+/* Prevent collision when left detail panel is open */
+.main-viewport.detail-open .map-quick-nav {
+  left: 372px;
+  max-width: calc(100% - var(--sidebar-width) - 615px);
+}
+
+.main-viewport.detail-open .map-basemap-ctrl {
+  right: calc(var(--sidebar-width) + 14px);
+}
+
+/* Auto-center cleanly when right sidebar is hidden */
+.main-viewport.sidebar-collapsed .map-quick-nav {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  max-width: calc(100% - 360px);
+}
+
+.main-viewport.sidebar-collapsed .map-basemap-ctrl {
+  right: 16px;
+}
+
+.main-viewport.detail-open.sidebar-collapsed .map-quick-nav {
+  left: 372px;
+  right: 248px;
+  transform: none;
+  max-width: none;
+}
+
+.main-viewport.detail-open.sidebar-collapsed .map-basemap-ctrl {
+  right: 16px;
+}
+
+.altitude-legend {
+  bottom: 16px;
+  left: 16px;
+  padding: 9px 12px;
+  transition: left 0.25s ease;
+}
+
+.main-viewport.detail-open .altitude-legend {
+  left: 372px;
+}
+
+.altitude-legend-title {
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  margin-bottom: 6px;
+}
+
+/* ==========================================================================
+   4. Left Target Detail HUD (Executive Aviation Dossier)
+   ========================================================================== */
+.detail-panel {
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-md);
+}
+
+.detail-panel-inner {
+  padding: 16px;
+  gap: 12px;
+}
+
+.target-hud-header {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.target-callsign-large {
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.target-icao {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.target-model-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.target-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  transition: all 0.15s ease;
+}
+
+.target-close-btn:hover {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #f87171;
+}
+
+.target-photo-card {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.target-route-card,
+.telemetry-grid .tel-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.telemetry-grid {
+  gap: 8px;
+}
+
+.telemetry-grid .tel-card {
+  padding: 9px 10px;
+}
+
+.telemetry-grid .tel-label {
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+
+.telemetry-grid .tel-val {
+  font-size: 0.88rem;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.target-actions-row {
+  gap: 8px;
+}
+
+.btn-action {
+  border-radius: var(--radius-sm);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  transition: all 0.15s ease;
+}
+
+.btn-action:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-strong);
+}
+
+/* ==========================================================================
+   5. Right Flight List Sidebar & Executive Flight Cards
+   ========================================================================== */
+.sidebar-hud {
+  background: var(--bg-secondary);
+  border-left: 1px solid var(--border-subtle);
+  box-shadow: -6px 0 20px rgba(0, 0, 0, 0.18);
+}
+
+.sidebar-header {
+  padding: 12px 14px 10px;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-secondary);
+}
+
+.search-box {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-primary);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.search-box:focus-within {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
+}
+
+.search-input {
+  border: none !important;
+  background: transparent !important;
+  font-size: 0.76rem;
+}
+
+.cat-pill {
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-primary);
+  transition: all 0.15s ease;
+}
+
+.cat-pill.active {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: var(--accent-cyan);
+}
+
+.country-select {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-primary);
+  font-size: 0.71rem;
+  padding: 5px 8px;
+}
+
+.source-compare-strip {
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.src-pill {
+  border-radius: 5px;
+  font-size: 0.62rem;
+  padding: 3px 7px;
+  border: 1px solid var(--border-subtle);
+}
+
+.flights-list-section {
+  padding: 10px 12px;
+  gap: 8px;
+  background: var(--bg-primary);
+}
+
+.flight-card {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent-rose);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.14s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.flight-card.is-commercial {
+  border-left-color: var(--accent-blue);
+}
+
+.flight-card.in-fir-indo {
+  border-left-color: var(--accent-orange);
+}
+
+.flight-card.has-critical {
+  border-left-color: #ef4444;
+  background: color-mix(in srgb, var(--bg-secondary) 94%, #ef4444 6%);
+}
+
+.flight-card:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+.flight-card.active {
+  background: var(--bg-card-active);
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 1px var(--border-focus), var(--shadow-md);
+}
+
+.card-callsign {
+  font-size: 0.84rem;
+  font-weight: 700;
+  gap: 5px;
+}
+
+.card-icao-badge {
+  font-size: 0.63rem;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.card-model-row {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.card-route-row {
+  font-size: 0.68rem;
+  padding: 5px 8px;
+  margin-top: 6px;
+  border-radius: 5px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+}
+
+.card-telemetry-row {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.68rem;
+}
+
+/* ==========================================================================
+   6. Telemetry Table Drawer, News Drawer & Modals
+   ========================================================================== */
+.telemetry-drawer {
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+.drawer-header {
+  padding: 12px 18px;
+  background: var(--bg-secondary);
+}
+
+.telemetry-table th {
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 10px 10px;
+  background: var(--bg-secondary);
+}
+
+.telemetry-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.telemetry-table tbody tr {
+  transition: background 0.12s ease;
+}
+
+.telemetry-table tbody tr:hover {
+  background: var(--bg-card-hover);
+}
+
+.news-drawer {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
+  border-bottom: none;
+  box-shadow: var(--shadow-lg);
+}
+
+.news-modal-backdrop {
+  background: rgba(5, 10, 18, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.news-modal-card {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+/* ==========================================================================
+   7. Crisp Light Mode Refinements
+   ========================================================================== */
+:root[data-theme="light"],
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  .toolbar-group {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+  }
+
+  .toolbar-group .btn-header {
+    color: #334155;
+  }
+
+  .toolbar-group .btn-header:hover {
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
+
+  .toolbar-group .btn-header.fir-btn-active {
+    background: #ffedd5;
+    border-color: #fdba74;
+    color: #c2410c;
+  }
+
+  .toolbar-group .btn-header.kota-btn-active,
+  .toolbar-group .btn-header.panel-btn-active {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+    color: #0369a1;
+  }
+
+  .toolbar-group .btn-header.btn-news-alert {
+    background: #fef2f2 !important;
+    border-color: #fca5a5 !important;
+    color: #b91c1c !important;
+  }
+
+  .toolbar-group .btn-header.btn-news-alert:hover {
+    background: #fee2e2 !important;
+    color: #991b1b !important;
+  }
+
+  .polling-toggle-group,
+  .countdown-box {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+  }
+
+  .flight-mode-selector {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    box-shadow: none;
+  }
+
+  .nav-pill-btn.active,
+  .basemap-btn.active {
+    background: #e0f2fe;
+    color: #0369a1;
+  }
+
+  .flight-card {
+    background: #ffffff;
+    border-color: #e2e8f0;
+  }
+
+  .flight-card:hover {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+  }
+
+  .flight-card.active {
+    background: #f0f9ff;
+    border-color: #0284c7;
+  }
+
+  .card-route-row {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+  }
+
+  .sidebar-hud {
+    box-shadow: -4px 0 18px rgba(15, 23, 42, 0.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flight-card,
+  .btn-header,
+  .sidebar-hud,
+  .altitude-legend {
+    transition: none !important;
+  }
+}
