@@ -1997,26 +1997,36 @@
       card.className = "news-card";
 
       const catBadge = getCategoryBadge(art);
-      const isRecentBadge = art.is_recent ? `<span class="news-card-recent-badge">TERKINI</span>` : "";
-      const dateLabel = art.time_ago ? `${art.time_ago} · ${art.published_date || ""}` : (art.published_date || "");
+      const timeLabel = art.time_ago || art.published_date || "";
+      const recentDot = art.is_recent ? `<span class="news-recent-dot" title="Berita Terkini"></span>` : "";
       const articleUrl = getNewsArticleUrl(art.url);
+      let domainHost = "";
+      if (articleUrl) {
+        try {
+          const h = new URL(articleUrl).hostname.replace(/^www\./, "");
+          if (h && h !== "news.google.com") domainHost = h;
+        } catch (e) {}
+      }
       const linkAction = articleUrl
-        ? `<a class="btn-card-external" href="${escapeHtml(articleUrl)}" target="_blank" rel="noopener noreferrer" title="Buka artikel resmi di portal berita">Buka Berita ↗</a>`
+        ? `<a class="btn-card-external" href="${escapeHtml(articleUrl)}" target="_blank" rel="noopener noreferrer" title="Buka artikel resmi di ${escapeHtml(domainHost || "portal berita")}">Buka ↗</a>`
         : "";
-      const summaryHtml = (art.summary && art.has_excerpt !== false)
+      const bodyHtml = (art.summary && art.has_excerpt !== false)
         ? `<p class="news-card-summary">${escapeHtml(art.summary)}</p>`
-        : `<p class="news-card-summary" style="opacity:0.78;">Sumber: ${escapeHtml(art.media || "Media Indonesia")} · ${escapeHtml(art.published_date || "")}</p>`;
+        : `<div class="news-card-submeta">
+             <span>${escapeHtml(art.published_date || "")}</span>
+             ${domainHost ? `<span class="news-domain-pill">${escapeHtml(domainHost)}</span>` : ""}
+           </div>`;
 
       card.innerHTML = `
         <div class="news-card-header">
-          <span class="news-card-media">${escapeHtml(art.media || "Media Indonesia")}</span>
+          <span class="news-card-media" title="${escapeHtml(art.media || "Media Indonesia")}">${escapeHtml(art.media || "Media Indonesia")}</span>
           <div class="news-card-meta-right">
-            ${isRecentBadge}
-            <span class="news-card-date">${escapeHtml(dateLabel)}</span>
+            ${recentDot}
+            <span class="news-card-date">${escapeHtml(timeLabel)}</span>
           </div>
         </div>
         <h4 class="news-card-title">${escapeHtml(art.title || "Laporan Berita")}</h4>
-        ${summaryHtml}
+        ${bodyHtml}
         <div class="news-card-footer">
           ${catBadge}
           <div class="news-card-actions">
@@ -2074,13 +2084,13 @@
     const cat = art.category || "";
 
     if (cat === "satellite" || blob.includes("satelit") || blob.includes("geospasial") || blob.includes("antariksa") || blob.includes("penginderaan jauh") || blob.includes("starlink") || blob.includes("gnss")) {
-      return `<span class="news-category-tag satellite">🛰️ Satelit & Geospasial</span>`;
+      return `<span class="news-category-tag satellite"><span class="news-cat-dot satellite"></span>Satelit &amp; GEOINT</span>`;
     } else if (cat === "helo" || blob.includes("helikopter") || blob.includes("drone") || blob.includes("uav") || blob.includes("nirawak")) {
-      return `<span class="news-category-tag helo">🚁 Heli & Drone</span>`;
+      return `<span class="news-category-tag helo"><span class="news-cat-dot helo"></span>Heli &amp; Drone</span>`;
     } else if (cat === "plane" || blob.includes("pesawat") || blob.includes("penerbangan") || blob.includes("ruang udara") || blob.includes("bandara") || blob.includes("airnav") || blob.includes("jet tempur")) {
-      return `<span class="news-category-tag plane">✈️ Ruang Udara</span>`;
+      return `<span class="news-category-tag plane"><span class="news-cat-dot plane"></span>Ruang Udara</span>`;
     } else {
-      return `<span class="news-category-tag disaster">🌋 Kebencanaan</span>`;
+      return `<span class="news-category-tag disaster"><span class="news-cat-dot disaster"></span>Kebencanaan</span>`;
     }
   }
 

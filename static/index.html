@@ -620,18 +620,19 @@
       <div class="news-drawer-title-group">
         <div class="news-title-badge">
           <span class="news-pulse-live"></span>
-          <span>GEOINT & AIRSPACE NEWS</span>
+          <span>GEOINT FEED</span>
         </div>
-        <h2 class="news-drawer-heading">Ruang Udara, Drone, Satelit, Geospasial & Kebencanaan</h2>
+        <h2 class="news-drawer-heading">Intelijen Ruang Udara, Satelit, Drone &amp; Kebencanaan</h2>
         <span class="news-source-status" id="newsSourceStatus">Memuat...</span>
       </div>
       <div class="news-drawer-actions">
         <button class="btn-news-action" id="btnNewsRefresh" title="Segarkan Data Berita">
-          <span>🔄</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
           <span>Segarkan</span>
         </button>
         <button class="btn-news-action btn-close-red" id="btnCloseNewsDrawer" title="Tutup Menu Berita">
-          ✕ Tutup
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <span>Tutup</span>
         </button>
       </div>
     </div>
@@ -640,24 +641,24 @@
     <div class="news-toolbar">
       <div class="news-category-pills" id="newsCategoryPills">
         <button class="news-cat-btn active" data-category="all">
-          <span>🌐</span> Semua Berita
+          <span class="news-cat-dot all"></span>Semua
         </button>
         <button class="news-cat-btn" data-category="plane">
-          <span>✈️</span> Ruang Udara & Pesawat
+          <span class="news-cat-dot plane"></span>Ruang Udara &amp; Pesawat
         </button>
         <button class="news-cat-btn" data-category="helo">
-          <span>🚁</span> Heli & Drone
+          <span class="news-cat-dot helo"></span>Heli &amp; Drone
         </button>
         <button class="news-cat-btn" data-category="satellite">
-          <span>🛰️</span> Satelit & Geospasial
+          <span class="news-cat-dot satellite"></span>Satelit &amp; Geospasial
         </button>
         <button class="news-cat-btn" data-category="disaster">
-          <span>🌋</span> Kebencanaan
+          <span class="news-cat-dot disaster"></span>Kebencanaan
         </button>
       </div>
 
       <div class="news-search-box">
-        <span class="news-search-icon">🔍</span>
+        <svg class="news-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <input type="text" id="newsSearchInput" placeholder="Cari ruang udara, pesawat, drone, satelit, geospasial, gempa..." />
         <button id="btnClearNewsSearch" class="btn-clear-search" style="display:none;"
           title="Hapus pencarian">✕</button>
