@@ -1894,7 +1894,7 @@
     category: 'all',
     query: '',
     page: 1,
-    perPage: 10,
+    perPage: 12,
     totalPages: 1,
     articles: [],
     tickerIndex: 0,

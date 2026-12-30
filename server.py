@@ -2215,7 +2215,7 @@ class IndonesianNewsService:
 
         return parsed
 
-    def _fetch_google_news_rss(self, search_query, category="all", page=1, per_page=10):
+    def _fetch_google_news_rss(self, search_query, category="all", page=1, per_page=12):
         """Fetch live Indonesian news via Google News Indonesia RSS (free, real-time, no API key needed)."""
         import concurrent.futures
         import re
@@ -2318,7 +2318,7 @@ class IndonesianNewsService:
             }
         }
 
-    def search_news(self, query=None, category="all", page=1, per_page=10, force=False):
+    def search_news(self, query=None, category="all", page=1, per_page=12, force=False):
         category = category if category in self.DEFAULT_QUERIES else "all"
         if not query or not query.strip():
             search_query = self.DEFAULT_QUERIES[category]
@@ -2713,9 +2713,9 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
             except ValueError:
                 page = 1
             try:
-                per_page = int(query_params.get("per_page", ["10"])[0])
+                per_page = int(query_params.get("per_page", ["12"])[0])
             except ValueError:
-                per_page = 10
+                per_page = 12
 
             force_refresh = query_params.get("force", ["0"])[0] in ("1", "true", "yes")
             result = news_service.search_news(query=q, category=cat, page=page, per_page=per_page, force=force_refresh)
