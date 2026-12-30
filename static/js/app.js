@@ -192,14 +192,14 @@
     return { start, finish, error };
   })();
 
-  function refreshMapLayout() {
-    window.requestAnimationFrame(() => map?.invalidateSize({ pan: false }));
+  function refreshMapLayout(panCenter = false) {
+    window.requestAnimationFrame(() => map?.invalidateSize({ pan: panCenter }));
     // The sidebar width animates for 250 ms. Recalculate again once it has
     // reached its final size; otherwise Leaflet can retain the old canvas
     // width and leave an empty strip after minimizing.
     window.clearTimeout(mapLayoutTimer);
     mapLayoutTimer = window.setTimeout(() => {
-      map?.invalidateSize({ pan: false });
+      map?.invalidateSize({ pan: panCenter });
     }, 280);
   }
 
@@ -1649,10 +1649,12 @@
     // Sidebar minimize/expand helper (synced between edge button & header button)
     function setSidebarCollapsed(collapsed) {
       isSidebarCollapsed = !!collapsed;
+      const viewport = document.querySelector(".main-viewport");
       const sidebar = document.getElementById("sidebarHud");
       const minBtn = document.getElementById("btnMinimizeSidebar");
       const hdrBtn = document.getElementById("btnToggleSidebar");
       const hdrTxt = document.getElementById("sidebarToggleText");
+      if (viewport) viewport.classList.toggle("sidebar-collapsed", isSidebarCollapsed);
       if (sidebar) sidebar.classList.toggle("collapsed", isSidebarCollapsed);
       if (minBtn) {
         minBtn.textContent = isSidebarCollapsed ? "‹" : "›";
@@ -1661,7 +1663,7 @@
       if (hdrBtn) hdrBtn.classList.toggle("panel-btn-active", !isSidebarCollapsed);
       if (hdrTxt) hdrTxt.textContent = isSidebarCollapsed ? "Panel: OFF" : "Panel: ON";
       try { localStorage.setItem("skyguard_sidebar_collapsed", isSidebarCollapsed ? "1" : "0"); } catch (e) {}
-      refreshMapLayout();
+      refreshMapLayout(true);
     }
 
     document.getElementById("btnMinimizeSidebar").addEventListener("click", () => {
