@@ -1767,22 +1767,24 @@ svg:focus,
 /* Sidebar minimize button */
 .sidebar-minimize-btn {
   position: absolute;
-  left: -14px;
+  left: -20px;
   top: 50%;
   transform: translateY(-50%);
-  width: 14px;
-  height: 44px;
+  width: 20px;
+  height: 56px;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-right: none;
-  color: var(--text-dim);
+  color: var(--text-muted);
   cursor: pointer;
-  font-size: 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px 0 0 4px;
+  border-radius: 6px 0 0 6px;
   z-index: 950;
+  box-shadow: -3px 0 10px rgba(0, 0, 0, 0.25);
   transition: color 0.15s, background 0.15s;
 }
 
@@ -1805,7 +1807,21 @@ svg:focus,
 }
 
 .sidebar-hud.collapsed .sidebar-minimize-btn {
-  left: -14px;
+  left: -22px;
+  width: 22px;
+}
+
+.btn-header.panel-btn-active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: var(--accent-cyan);
+}
+
+:root[data-theme="light"] .btn-header.panel-btn-active,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .btn-header.panel-btn-active {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0369a1;
 }
 
 /* Track Route Button */

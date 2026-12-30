@@ -1646,15 +1646,37 @@
       });
     });
 
-    // Sidebar minimize/expand
-    document.getElementById("btnMinimizeSidebar").addEventListener("click", () => {
-      isSidebarCollapsed = !isSidebarCollapsed;
+    // Sidebar minimize/expand helper (synced between edge button & header button)
+    function setSidebarCollapsed(collapsed) {
+      isSidebarCollapsed = !!collapsed;
       const sidebar = document.getElementById("sidebarHud");
-      const btn = document.getElementById("btnMinimizeSidebar");
-      sidebar.classList.toggle("collapsed", isSidebarCollapsed);
-      btn.textContent = isSidebarCollapsed ? "⟨" : "⟩";
+      const minBtn = document.getElementById("btnMinimizeSidebar");
+      const hdrBtn = document.getElementById("btnToggleSidebar");
+      const hdrTxt = document.getElementById("sidebarToggleText");
+      if (sidebar) sidebar.classList.toggle("collapsed", isSidebarCollapsed);
+      if (minBtn) minBtn.textContent = isSidebarCollapsed ? "⟨" : "⟩";
+      if (hdrBtn) hdrBtn.classList.toggle("panel-btn-active", !isSidebarCollapsed);
+      if (hdrTxt) hdrTxt.textContent = isSidebarCollapsed ? "Panel: OFF" : "Panel: ON";
+      try { localStorage.setItem("skyguard_sidebar_collapsed", isSidebarCollapsed ? "1" : "0"); } catch (e) {}
       refreshMapLayout();
+    }
+
+    document.getElementById("btnMinimizeSidebar").addEventListener("click", () => {
+      setSidebarCollapsed(!isSidebarCollapsed);
     });
+    const btnToggleSidebar = document.getElementById("btnToggleSidebar");
+    if (btnToggleSidebar) {
+      btnToggleSidebar.addEventListener("click", () => {
+        setSidebarCollapsed(!isSidebarCollapsed);
+      });
+    }
+
+    // Restore saved sidebar state on desktop
+    try {
+      if (!window.matchMedia("(max-width: 900px)").matches && localStorage.getItem("skyguard_sidebar_collapsed") === "1") {
+        setSidebarCollapsed(true);
+      }
+    } catch (e) {}
 
     // Track Route button
     document.getElementById("btnTrackRoute").addEventListener("click", () => {

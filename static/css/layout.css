@@ -45,7 +45,7 @@ body {
 
 .sidebar-hud {
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .sidebar-header {
