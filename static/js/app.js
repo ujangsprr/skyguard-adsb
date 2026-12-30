@@ -57,6 +57,9 @@
   let kotaGeoJsonLayer = null;
   let isFirVisible = true;
   let isKotaVisible = true;
+  let currentMapView = "2d"; // "2d" | "3d"
+  let currentBasemapKey = "dark";
+  let firGeoJsonCache = null;
 
   // Outer Radar Perimeter Box around FIR Indonesia (FIR: lat [-12, 6], lon [92, 141] + 3° buffer)
   const INDONESIA_OUTER_BOX = {
@@ -219,9 +222,14 @@
     window.clearTimeout(mapLayoutTimer);
     mapLayoutTimer = window.setTimeout(() => {
       map?.invalidateSize({ pan: panCenter });
+      window.SkyGuardGlobe3D?.resize();
       const activeRegion = document.querySelector(".nav-pill-btn.active")?.dataset?.region;
       if (panCenter && activeRegion === "fir_indonesia" && !selectedIcao) {
-        fitIndonesiaBounds(true);
+        if (currentMapView === "3d") {
+          window.SkyGuardGlobe3D?.fitIndonesia();
+        } else {
+          fitIndonesiaBounds(true);
+        }
       }
     }, 280);
   }
@@ -385,9 +393,57 @@
     loadFirIndonesia();
   }
 
+  // Switch between 2D Flat Map (Leaflet) and 3D Interactive Globe (MapLibre GL v5)
+  function setMapViewMode(mode) {
+    const nextMode = (mode === "3d") ? "3d" : "2d";
+    currentMapView = nextMode;
+
+    const map2dEl = document.getElementById("radarMap");
+    const globe3dEl = document.getElementById("radarGlobe3D");
+    const btn2d = document.getElementById("btnView2D");
+    const btn3d = document.getElementById("btnView3D");
+
+    if (btn2d) btn2d.classList.toggle("active", nextMode === "2d");
+    if (btn3d) btn3d.classList.toggle("active", nextMode === "3d");
+
+    if (nextMode === "3d") {
+      if (map2dEl) map2dEl.style.display = "none";
+      if (globe3dEl) globe3dEl.style.display = "block";
+      const g = window.SkyGuardGlobe3D;
+      if (g) {
+        if (!g.isReady()) {
+          g.init("radarGlobe3D", {
+            basemap: currentBasemapKey,
+            onSelectFlight: (icao) => {
+              const target = filteredFlights.find(x => x.icao24 === icao) || allFlights.find(x => x.icao24 === icao);
+              if (target) selectTarget(target, true);
+            }
+          });
+        } else {
+          g.setBasemap(currentBasemapKey);
+        }
+        g.setFirData(firGeoJsonCache, isFirVisible);
+        g.setIndoBox(INDONESIA_OUTER_BOX, filters.indoBoxOnly);
+        g.setFlights(filteredFlights, selectedIcao);
+        window.requestAnimationFrame(() => {
+          g.resize();
+          if (!selectedIcao) g.fitIndonesia();
+        });
+      }
+    } else {
+      if (globe3dEl) globe3dEl.style.display = "none";
+      if (map2dEl) map2dEl.style.display = "block";
+      window.requestAnimationFrame(() => {
+        map?.invalidateSize({ pan: false });
+        renderMarkers();
+      });
+    }
+  }
+
   // Switch Basemap Layer
   function setBasemap(type) {
-    const cfg = BASEMAPS[type] || BASEMAPS.dark;
+    currentBasemapKey = BASEMAPS[type] ? type : "dark";
+    const cfg = BASEMAPS[currentBasemapKey];
 
     if (baseTileLayer) map.removeLayer(baseTileLayer);
     if (refTileLayer) map.removeLayer(refTileLayer);
@@ -395,6 +451,10 @@
     baseTileLayer = L.tileLayer(cfg.base, { maxZoom: cfg.maxZoom }).addTo(map);
     if (cfg.ref) {
       refTileLayer = L.tileLayer(cfg.ref, { maxZoom: cfg.maxZoom, opacity: 0.65 }).addTo(map);
+    }
+
+    if (window.SkyGuardGlobe3D?.isReady()) {
+      window.SkyGuardGlobe3D.setBasemap(currentBasemapKey);
     }
   }
 
@@ -404,6 +464,8 @@
       const resp = await fetch("/data/fir_indonesia_clean.geojson");
       if (!resp.ok) return;
       const geojsonData = await resp.json();
+      firGeoJsonCache = geojsonData;
+      window.SkyGuardGlobe3D?.setFirData(geojsonData, isFirVisible);
 
       L.geoJSON(geojsonData, {
         style: function (feature) {
@@ -439,6 +501,7 @@
       btn.classList.remove("fir-btn-active");
       statusText.textContent = "FIR: OFF";
     }
+    window.SkyGuardGlobe3D?.setFirData(firGeoJsonCache, isFirVisible);
   }
 
   // Load and Render Indonesian Kabupaten/Kota Administrative Boundaries
@@ -516,6 +579,7 @@
       if (btn) btn.classList.remove("indobox-btn-active");
       if (txt) txt.textContent = "Box ID: OFF";
     }
+    window.SkyGuardGlobe3D?.setIndoBox(INDONESIA_OUTER_BOX, filters.indoBoxOnly);
     updateSourceComparisonCounts(allFlights);
     applyFilters();
   }
@@ -914,6 +978,11 @@
   // Render or Update Map Markers efficiently (with Viewport Culling + Marker Cap)
   const MAX_RENDERED_MARKERS = 650;
   function renderMarkers() {
+    if (window.SkyGuardGlobe3D?.isReady()) {
+      window.SkyGuardGlobe3D.setFlights(filteredFlights, selectedIcao);
+    }
+    if (currentMapView === "3d") return;
+
     const currentIcaos = new Set();
     const bounds = map ? map.getBounds().pad(0.25) : null;
 
@@ -1228,12 +1297,16 @@
     updateDetailPanel(flight);
 
     if (shouldFly && Number.isFinite(flight.lat) && Number.isFinite(flight.lon)) {
-      window.requestAnimationFrame(() => {
-        map?.invalidateSize({ pan: false });
-        map.flyTo([flight.lat, flight.lon], Math.max(map.getZoom(), 7), {
-          duration: 0.9
+      if (currentMapView === "3d") {
+        window.SkyGuardGlobe3D?.flyTo(flight.lat, flight.lon, 5.5, 28);
+      } else {
+        window.requestAnimationFrame(() => {
+          map?.invalidateSize({ pan: false });
+          map.flyTo([flight.lat, flight.lon], Math.max(map.getZoom(), 7), {
+            duration: 0.9
+          });
         });
-      });
+      }
     }
 
     renderMarkers();
@@ -1745,15 +1818,28 @@
           setIndoBoxActive(false);
         }
         if (regionKey === "fir_indonesia") {
-          fitIndonesiaBounds(true);
+          if (currentMapView === "3d") {
+            window.SkyGuardGlobe3D?.fitIndonesia();
+          } else {
+            fitIndonesiaBounds(true);
+          }
         } else {
           const reg = REGIONS[regionKey];
           if (reg) {
-            map.flyTo([reg.lat, reg.lon], reg.zoom, { duration: 1.2 });
+            if (currentMapView === "3d") {
+              const gZoom = regionKey === "global" ? 1.45 : Math.max(2.0, reg.zoom - 1.6);
+              window.SkyGuardGlobe3D?.flyTo(reg.lat, reg.lon, gZoom, regionKey === "global" ? 0 : 18);
+            } else {
+              map.flyTo([reg.lat, reg.lon], reg.zoom, { duration: 1.2 });
+            }
           }
         }
       });
     });
+
+    // 2D / 3D Globe Mode Switcher
+    document.getElementById("btnView2D")?.addEventListener("click", () => setMapViewMode("2d"));
+    document.getElementById("btnView3D")?.addEventListener("click", () => setMapViewMode("3d"));
 
     document.getElementById("btnCloseTarget").addEventListener("click", deselectTarget);
 
@@ -1761,7 +1847,11 @@
       if (!selectedIcao) return;
       const f = allFlights.find(x => x.icao24 === selectedIcao);
       if (f && Number.isFinite(f.lat) && Number.isFinite(f.lon)) {
-        map.flyTo([f.lat, f.lon], 9, { duration: 1 });
+        if (currentMapView === "3d") {
+          window.SkyGuardGlobe3D?.flyTo(f.lat, f.lon, 6.5, 32);
+        } else {
+          map.flyTo([f.lat, f.lon], 9, { duration: 1 });
+        }
       }
     });
 
@@ -1898,6 +1988,7 @@
     // Update flights array and re-render
     updateFlightsByMode();
     updateCountryDropdown(allFlights);
+    window.SkyGuardGlobe3D?.setIndoBox(INDONESIA_OUTER_BOX, filters.indoBoxOnly);
     updateSourceComparisonCounts(allFlights);
     applyFilters();
 
