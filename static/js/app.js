@@ -434,9 +434,11 @@
       const liveDot = document.getElementById("livePulseDot");
       const pbDot = document.getElementById("pushbuildBtnDot");
       const srcInfo = stats.sources || {};
-      const srcSuffix = srcInfo.pushbuild_configured
-        ? ` · Src2 Pushbuild: ${srcInfo.pushbuild_military || 0} (+${srcInfo.pushbuild_added || 0} baru)`
-        : " · Src2 Pushbuild: Belum diatur";
+      const pbPart = srcInfo.pushbuild_configured
+        ? ` · Pushbuild: ${srcInfo.pushbuild_military || 0} (+${srcInfo.pushbuild_added || 0})`
+        : "";
+      const lolPart = ` · ADSB.lol: ${srcInfo.adsblol_military || 0} mil / ${srcInfo.adsblol_indonesia || 0} ID`;
+      const srcSuffix = `${pbPart}${lolPart}`;
 
       if (pbDot) {
         if (srcInfo.pushbuild_last_error) pbDot.className = "src2-dot error";
@@ -782,9 +784,16 @@
       ? `<span class="card-fir-badge">${flight.fir_name || 'FIR INDO'}</span>`
       : "";
 
-    const sourceBadgeHtml = (flight.data_source && flight.data_source.includes("pushbuild"))
-      ? `<span class="card-source-badge" title="Source: ${escapeHtml(flight.data_source.toUpperCase())}">${flight.data_source === "opensky+pushbuild" ? "OS+PB" : "PUSHBUILD"}</span>`
-      : "";
+    const dsRaw = (flight.data_source || "").toLowerCase();
+    let sourceBadgeHtml = "";
+    if (dsRaw && dsRaw !== "opensky") {
+      const shortTag = dsRaw
+        .replace("opensky", "OS")
+        .replace("pushbuild", "PB")
+        .replace("adsb.lol", "LOL")
+        .toUpperCase();
+      sourceBadgeHtml = `<span class="card-source-badge" title="Source: ${escapeHtml(dsRaw.toUpperCase())}">${escapeHtml(shortTag)}</span>`;
+    }
 
     let miniBadgesHtml = "";
     if (flight.detections && flight.detections.length > 0) {

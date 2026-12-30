@@ -360,7 +360,7 @@ curl -X POST "http://localhost:8080/api/news/config" \
 ---
 
 ### 3.17 `GET /api/pushbuild/config`, `POST /api/pushbuild/config`, & `POST /api/pushbuild/refresh`
-Mengelola **Source Data ke-2** untuk filter **Military** menggunakan **Pushbuild Military Aircraft Tracker API** (`POST https://api.pushbuild.com/military-aircraft-tracker/run`). Data dari Pushbuild digabungkan (*merged*) otomatis dengan data OpenSky Network dan dideduplikasi berdasarkan `icao24`.
+Mengelola **Source Data ke-2** untuk filter **Military** menggunakan **Pushbuild Military Aircraft Tracker API** (`POST https://api.pushbuild.com/military-aircraft-tracker/run`) dan sinkronisasi **ADSB.lol Open Feed** (`https://api.adsb.lol/v2/mil` + cakupan regional Indonesia). Data digabungkan (*merged*) otomatis dengan OpenSky Network dan dideduplikasi berdasarkan `icao24`.
 
 #### Contoh Simpan Key Pushbuild (POST):
 ```bash
