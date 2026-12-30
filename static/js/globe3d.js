@@ -478,8 +478,50 @@
     if (currentBasemap === key && isStyleReady) return;
     currentBasemap = key;
     if (!globeMap) return;
-    isStyleReady = false;
-    globeMap.setStyle(buildStyle(key));
+
+    if (!isStyleReady) {
+      globeMap.setStyle(buildStyle(key), { diff: false });
+      return;
+    }
+
+    // Swap raster basemap layers in-place BEFORE overlay layers so flights, FIR,
+    // Indonesia box, trail, and aircraft sprites NEVER disappear on theme switch!
+    const src = TILE_SOURCES[key];
+    const beforeId = globeMap.getLayer("fir-line-layer")
+      ? "fir-line-layer"
+      : (globeMap.getLayer("flights-circle-layer") ? "flights-circle-layer" : undefined);
+
+    if (globeMap.getLayer("ref-raster-layer")) globeMap.removeLayer("ref-raster-layer");
+    if (globeMap.getSource("ref-raster")) globeMap.removeSource("ref-raster");
+    if (globeMap.getLayer("base-raster-layer")) globeMap.removeLayer("base-raster-layer");
+    if (globeMap.getSource("base-raster")) globeMap.removeSource("base-raster");
+
+    globeMap.addSource("base-raster", {
+      type: "raster",
+      tiles: src.base,
+      tileSize: 256,
+      maxzoom: src.maxzoom
+    });
+    globeMap.addLayer({
+      id: "base-raster-layer",
+      type: "raster",
+      source: "base-raster"
+    }, beforeId);
+
+    if (src.ref) {
+      globeMap.addSource("ref-raster", {
+        type: "raster",
+        tiles: src.ref,
+        tileSize: 256,
+        maxzoom: src.maxzoom
+      });
+      globeMap.addLayer({
+        id: "ref-raster-layer",
+        type: "raster",
+        source: "ref-raster",
+        paint: { "raster-opacity": 0.72 }
+      }, beforeId);
+    }
   }
 
   function setFlights(flights, selectedIcao = null) {
@@ -521,14 +563,15 @@
     if (src) src.setData(buildTrailGeoJson(pendingState.trailCoords));
   }
 
-  function flyTo(lat, lon, zoom = 4.2, pitch = 18) {
+  function flyTo(lat, lon, zoom = 4.2, pitch = 0) {
     if (!globeMap || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
     globeMap.flyTo({
       center: [lon, lat],
       zoom: Math.max(1.2, Math.min(10, zoom)),
       pitch: pitch,
+      bearing: 0,
       padding: GLOBE_PADDING,
-      duration: 1000,
+      duration: 900,
       essential: true
     });
   }

@@ -1304,7 +1304,10 @@
 
     if (shouldFly && Number.isFinite(flight.lat) && Number.isFinite(flight.lon)) {
       if (currentMapView === "3d") {
-        window.SkyGuardGlobe3D?.flyTo(flight.lat, flight.lon, 5.5, 28);
+        window.requestAnimationFrame(() => {
+          window.SkyGuardGlobe3D?.resize();
+          window.SkyGuardGlobe3D?.flyTo(flight.lat, flight.lon, 4.8, 0);
+        });
       } else {
         window.requestAnimationFrame(() => {
           map?.invalidateSize({ pan: false });
@@ -1854,7 +1857,8 @@
       const f = allFlights.find(x => x.icao24 === selectedIcao);
       if (f && Number.isFinite(f.lat) && Number.isFinite(f.lon)) {
         if (currentMapView === "3d") {
-          window.SkyGuardGlobe3D?.flyTo(f.lat, f.lon, 6.5, 32);
+          window.SkyGuardGlobe3D?.resize();
+          window.SkyGuardGlobe3D?.flyTo(f.lat, f.lon, 5.8, 0);
         } else {
           map.flyTo([f.lat, f.lon], 9, { duration: 1 });
         }
