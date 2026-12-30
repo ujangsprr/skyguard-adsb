@@ -2814,12 +2814,19 @@ svg:focus,
   border-radius: 3px;
   border: 1px solid rgba(56, 189, 248, 0.25);
   letter-spacing: 0.3px;
+  white-space: nowrap;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
 }
 
 .news-card-meta-right {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .news-card-recent-badge {

@@ -1987,10 +1987,35 @@ class IndonesianNewsService:
 
     DEFAULT_QUERIES = {
         "all": "(kecelakaan pesawat OR pesawat jatuh OR helikopter jatuh OR gempa bumi OR erupsi gunung OR banjir bandang) indonesia when:14d",
-        "plane": "(kecelakaan pesawat OR pesawat mendarat darurat OR pesawat tergelincir OR pesawat jatuh OR insiden penerbangan) indonesia when:30d",
-        "helo": "(helikopter jatuh OR kecelakaan helikopter OR helikopter basarnas OR helikopter mendarat darurat) indonesia when:30d",
-        "disaster": "(gempa bumi OR erupsi gunung OR banjir bandang OR tanah longsor OR bencana alam) indonesia when:7d"
+        "plane": "(pesawat tergelincir OR pesawat mendarat darurat OR pesawat jatuh OR kecelakaan pesawat OR KNKT penerbangan OR bandara ditutup OR AirNav) (Indonesia OR Jakarta OR Papua OR Bali OR Jawa OR Sumatera OR Kalimantan OR Sulawesi) when:30d",
+        "helo": "(helikopter jatuh OR helikopter basarnas OR helikopter TNI OR helikopter Polri OR kecelakaan helikopter OR helikopter mendarat darurat) (Indonesia OR Papua OR Kalimantan OR Sulawesi OR Sumatera OR Jawa OR Bali) when:30d",
+        "disaster": "(BMKG gempa OR erupsi gunung OR BNPB banjir bandang OR tanah longsor OR bencana alam) Indonesia when:7d"
     }
+
+    INDONESIA_KEYWORDS = (
+        "indonesia", "jakarta", "papua", "bali", "jawa", "sumatera", "sumatra", "kalimantan",
+        "sulawesi", "ntt", "ntb", "maluku", "aceh", "riau", "jambi", "lampung", "banten",
+        "yogyakarta", "jogja", "diy", "surabaya", "bandung", "medan", "makassar", "manado",
+        "palembang", "semarang", "solo", "malang", "bogor", "depok", "bekasi", "tangerang",
+        "lombok", "flores", "kupang", "ambon", "jayapura", "timika", "merauke", "sorong",
+        "manokwari", "balikpapan", "samarinda", "banjarmasin", "pontianak", "pekanbaru",
+        "padang", "bengkulu", "gorontalo", "kendari", "palu", "mataram", "denpasar",
+        "knkt", "bmkg", "bnpb", "bpbd", "basarnas", "airnav", "pvmbg", "tni", "polri",
+        "garuda", "lion air", "batik air", "citilink", "susi air", "smart air", "pelita air",
+        "wings air", "trigana", "super air jet", "soekarno-hatta", "ngurah rai", "juanda",
+        "kualanamu", "hasanuddin", "halim", "semeru", "merapi", "lewotobi", "marapi", "ibu",
+        "sinabung", "dukono", "lokon", "karangetang", "agung", "rinjani", "krakatau", "nusantara"
+    )
+
+    FOREIGN_EXCLUDE_KEYWORDS = (
+        "nigeria", "arizona", "nepal", "amerika serikat", " di as", "jet f-16 as",
+        "rusia", "ukraina", "iran", "israel", "gaza", "lebanon", "suriah", "yaman",
+        "india", "pakistan", "china", "tiongkok", "jepang", "korea selatan", "korea utara",
+        "brasil", "brazil", "kanada", "inggris", "prancis", "jerman", "spanyol", "italia",
+        "australia", "filipina", "thailand", "vietnam", "myanmar", "kuba", "meksiko",
+        "turki", "sudan", "mesir", "maroko", "kenya", "afrika", "texas", "california",
+        "florida", "washington", "new york", "london", "paris", "moskow", "tokyo"
+    )
 
     FALLBACK_ARTICLES = [
         {
@@ -2292,16 +2317,22 @@ class IndonesianNewsService:
                 if relaxed_q:
                     parsed = self._fetch_google_news_rss_items(relaxed_q, category=category)
 
-        # Deduplicate by normalized title and sort newest first
+        # Deduplicate by normalized title, filter out foreign-only incidents, and sort newest first
         seen_keys = set()
         deduped = []
         parsed.sort(key=lambda x: x["_ts"], reverse=True)
         for a in parsed:
             k = re.sub(r"\W+", "", (a.get("title") or "").lower())[:64] or a["id"]
-            if k not in seen_keys:
-                seen_keys.add(k)
-                deduped.append(a)
-        parsed = deduped
+            if k in seen_keys:
+                continue
+            text_low = f" {(a.get('title') or '').lower()} {(a.get('summary') or '').lower()} "
+            has_indo = any(kw in text_low for kw in self.INDONESIA_KEYWORDS)
+            has_foreign = any(kw in text_low for kw in self.FOREIGN_EXCLUDE_KEYWORDS)
+            if has_foreign and not has_indo:
+                continue
+            seen_keys.add(k)
+            deduped.append(a)
+        parsed = deduped if deduped else parsed[:30]
 
         # Store in detail cache for instant modal open
         now = time.time()
