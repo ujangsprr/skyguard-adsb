@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SkyGuard — Flight Tracker (ADS-B)</title>
   <meta name="description"
-    content="Professional real-time multi-source military & commercial flight tracking radar powered by OpenSky, ADSB.lol, Pushbuild, and verified aircraft databases.">
+    content="Professional real-time military & commercial flight tracking system powered by OpenSky Network API and verified aircraft databases.">
 
   <!-- Modern Clean Aviation Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,7 +58,7 @@
         </div>
         <div class="title-area">
           <h1>SKYGUARD <span class="tag-mil" id="headerModeTag">MILITARY ADS-B</span></h1>
-          <p>MULTI-SOURCE ADS-B RADAR</p>
+          <p>OPENSKY NETWORK RADAR</p>
         </div>
       </div>
     </div>
@@ -383,8 +383,23 @@
       </div>
     </aside>
 
-    <!-- Floating Bottom Command Dock (Layer 3: Map Overlays, Views & Sources) -->
+    <!-- Floating Bottom Command Dock (Layer 3: Source Filter, Map Overlays & Tools) -->
     <nav class="map-command-dock" aria-label="Map Layers & Tools Dock">
+      <div class="dock-group dock-source-group" id="dockSourceGroup" role="group" aria-label="Filter Sumber Data ADS-B">
+        <button class="dock-btn dock-src-btn active" data-source="all" title="Tampilkan gabungan semua sumber ADS-B">
+          <span>All Src</span><span class="dock-src-cnt" id="dockSrcAll">0</span>
+        </button>
+        <button class="dock-btn dock-src-btn src-opensky" data-source="opensky" title="Tampilkan HANYA data dari OpenSky Network">
+          <span>OpenSky</span><span class="dock-src-cnt" id="dockSrcOpenSky">0</span>
+        </button>
+        <button class="dock-btn dock-src-btn src-adsblol" data-source="adsb.lol" title="Tampilkan HANYA data dari ADSB.lol">
+          <span>ADSB.lol</span><span class="dock-src-cnt" id="dockSrcAdsbLol">0</span>
+        </button>
+        <button class="dock-btn dock-src-btn src-pushbuild" data-source="pushbuild" title="Tampilkan HANYA data dari Pushbuild">
+          <span>Pushbuild</span><span class="dock-src-cnt" id="dockSrcPushbuild">0</span>
+        </button>
+      </div>
+      <span class="dock-divider" aria-hidden="true"></span>
       <div class="dock-group" role="group" aria-label="Map Boundaries">
         <button class="dock-btn fir-btn-active" id="btnToggleFir" title="Toggle Indonesian FIR Airspace Boundaries">
           <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>

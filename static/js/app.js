@@ -761,6 +761,11 @@
     setTxt("srcCountAdsbLol", lolCount);
     setTxt("srcCountPushbuild", pbCount);
     setTxt("srcCountOverlap", overlapCount);
+
+    setTxt("dockSrcAll", flights.length);
+    setTxt("dockSrcOpenSky", osCount);
+    setTxt("dockSrcAdsbLol", lolCount);
+    setTxt("dockSrcPushbuild", pbCount);
   }
 
   // Apply Search & Filters
@@ -1590,12 +1595,35 @@
       applyFilters();
     });
 
+    function setSourceFilter(sourceVal) {
+      filters.source = sourceVal || "all";
+      document.querySelectorAll("#sourceCompareStrip .src-pill").forEach(p => {
+        p.classList.toggle("active", (p.dataset.source || "all") === filters.source);
+      });
+      document.querySelectorAll("#dockSourceGroup .dock-src-btn").forEach(b => {
+        b.classList.toggle("active", (b.dataset.source || "all") === filters.source);
+      });
+      applyFilters();
+      const statusText = document.getElementById("apiStatusText");
+      if (statusText) {
+        if (filters.source === "all") {
+          statusText.textContent = `${isPollingActive ? "LIVE" : "PAUSED"} (${allFlights.length})`;
+        } else {
+          const lbl = filters.source === "multi" ? "OVERLAP" : filters.source.toUpperCase();
+          statusText.textContent = `${lbl} (${filteredFlights.length})`;
+        }
+      }
+    }
+
     document.querySelectorAll("#sourceCompareStrip .src-pill").forEach(pill => {
       pill.addEventListener("click", () => {
-        document.querySelectorAll("#sourceCompareStrip .src-pill").forEach(p => p.classList.remove("active"));
-        pill.classList.add("active");
-        filters.source = pill.dataset.source || "all";
-        applyFilters();
+        setSourceFilter(pill.dataset.source || "all");
+      });
+    });
+
+    document.querySelectorAll("#dockSourceGroup .dock-src-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        setSourceFilter(btn.dataset.source || "all");
       });
     });
 

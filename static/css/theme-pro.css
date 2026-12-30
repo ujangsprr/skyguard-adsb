@@ -572,6 +572,47 @@ body {
   color: #ffffff !important;
 }
 
+.dock-source-group {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.dock-src-btn {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+.dock-src-cnt {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-src-btn.active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #38bdf8;
+}
+
+.dock-src-btn.src-adsblol.active {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #34d399;
+}
+
+.dock-src-btn.src-pushbuild.active {
+  background: rgba(168, 85, 247, 0.16);
+  border-color: rgba(168, 85, 247, 0.45);
+  color: #c084fc;
+}
+
 /* ==========================================================================
    4. Left Target Detail HUD (Executive Aviation Dossier)
    ========================================================================== */
@@ -1004,6 +1045,29 @@ body {
   .dock-btn.btn-news-alert:hover {
     background: #fee2e2 !important;
     color: #991b1b !important;
+  }
+
+  .dock-source-group {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+  }
+
+  .dock-src-btn.active {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+    color: #0369a1;
+  }
+
+  .dock-src-btn.src-adsblol.active {
+    background: #d1fae5;
+    border-color: #6ee7b7;
+    color: #047857;
+  }
+
+  .dock-src-btn.src-pushbuild.active {
+    background: #f3e8ff;
+    border-color: #d8b4fe;
+    color: #7e22ce;
   }
 }
 
