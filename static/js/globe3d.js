@@ -1,38 +1,30 @@
 /**
  * SkyGuard 3D Globe Engine (MapLibre GL JS v5 WebGL Globe Projection)
- * Zero API-key required — wraps CartoDB Dark/Light, Esri Satellite, and OSM
- * tiles around an interactive 3D Earth globe with GPU-accelerated aircraft icons,
- * FIR Indonesia airspace lines, Indonesia 3° outer box, and selected flight trails.
+ * 100% free basemap tiles (Esri Dark/Light Gray Canvas, Esri Satellite, OSM) — zero API key.
+ * Renders GPU-accelerated aircraft markers (icon + halo dot), FIR Indonesia airspace lines,
+ * Indonesia 3° outer perimeter box, and selected flight trails on an interactive 3D globe.
  */
 (() => {
   const TILE_SOURCES = {
     dark: {
-      tiles: [
-        "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
-      ],
-      tileSize: 256
+      base: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"],
+      ref: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"],
+      maxzoom: 16
     },
     light: {
-      tiles: [
-        "https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
-        "https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
-        "https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png"
-      ],
-      tileSize: 256
+      base: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"],
+      ref: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"],
+      maxzoom: 16
     },
     satellite: {
-      tiles: [
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-      ],
-      tileSize: 256
+      base: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+      ref: ["https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"],
+      maxzoom: 18
     },
     osm: {
-      tiles: [
-        "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-      ],
-      tileSize: 256
+      base: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      ref: null,
+      maxzoom: 19
     }
   };
 
@@ -50,6 +42,9 @@
   };
   let onSelectFlightCb = null;
   let hoverPopup = null;
+  let eventsBound = false;
+
+  const GLOBE_PADDING = { top: 48, bottom: 68, left: 20, right: 20 };
 
   function makeAircraftIconCanvas(fillColor, strokeColor, isHelo = false, isSelected = false) {
     const size = 64;
@@ -64,18 +59,17 @@
       ctx.arc(0, 0, 26, 0, Math.PI * 2);
       ctx.strokeStyle = "#facc15";
       ctx.lineWidth = 3.5;
-      ctx.fillStyle = "rgba(250, 204, 21, 0.22)";
+      ctx.fillStyle = "rgba(250, 204, 21, 0.25)";
       ctx.fill();
       ctx.stroke();
     }
 
     ctx.fillStyle = fillColor;
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.lineJoin = "round";
 
     if (isHelo) {
-      // Helicopter body + rotor cross
       ctx.beginPath();
       ctx.ellipse(0, 2, 6, 12, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -95,24 +89,23 @@
       ctx.lineTo(-18, 14);
       ctx.stroke();
     } else {
-      // Crisp swept-wing aircraft pointing North (0 deg)
       ctx.beginPath();
       ctx.moveTo(0, -22);
-      ctx.lineTo(4, -8);
+      ctx.lineTo(4.5, -8);
       ctx.lineTo(22, 3);
-      ctx.lineTo(22, 7);
-      ctx.lineTo(4, 3);
-      ctx.lineTo(3, 15);
+      ctx.lineTo(22, 7.5);
+      ctx.lineTo(4.5, 3);
+      ctx.lineTo(3.5, 15);
       ctx.lineTo(10, 20);
       ctx.lineTo(10, 23);
       ctx.lineTo(0, 20);
       ctx.lineTo(-10, 23);
       ctx.lineTo(-10, 20);
-      ctx.lineTo(-3, 15);
-      ctx.lineTo(-4, 3);
-      ctx.lineTo(-22, 7);
+      ctx.lineTo(-3.5, 15);
+      ctx.lineTo(-4.5, 3);
+      ctx.lineTo(-22, 7.5);
       ctx.lineTo(-22, 3);
-      ctx.lineTo(-4, -8);
+      ctx.lineTo(-4.5, -8);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -125,24 +118,42 @@
   function buildStyle(basemapKey) {
     const key = TILE_SOURCES[basemapKey] ? basemapKey : "dark";
     const src = TILE_SOURCES[key];
+    const sources = {
+      "base-raster": {
+        type: "raster",
+        tiles: src.base,
+        tileSize: 256,
+        maxzoom: src.maxzoom
+      }
+    };
+    const layers = [
+      {
+        id: "base-raster-layer",
+        type: "raster",
+        source: "base-raster"
+      }
+    ];
+
+    if (src.ref) {
+      sources["ref-raster"] = {
+        type: "raster",
+        tiles: src.ref,
+        tileSize: 256,
+        maxzoom: src.maxzoom
+      };
+      layers.push({
+        id: "ref-raster-layer",
+        type: "raster",
+        source: "ref-raster",
+        paint: { "raster-opacity": 0.72 }
+      });
+    }
+
     return {
       version: 8,
       projection: { type: "globe" },
-      sources: {
-        "base-raster": {
-          type: "raster",
-          tiles: src.tiles,
-          tileSize: src.tileSize,
-          maxzoom: 18
-        }
-      },
-      layers: [
-        {
-          id: "base-raster-layer",
-          type: "raster",
-          source: "base-raster"
-        }
-      ]
+      sources,
+      layers
     };
   }
 
@@ -155,9 +166,17 @@
       const cat = (f.category || "").toLowerCase();
       const isHelo = cat.includes("helo") || cat.includes("helicopter") || cat.includes("rotor") || cat.includes("drone");
       let icon = "sg-com";
-      if (isSelected) icon = "sg-selected";
-      else if (isHelo) icon = "sg-helo";
-      else if (f.is_military) icon = "sg-mil";
+      let color = "#38bdf8";
+      if (isSelected) {
+        icon = "sg-selected";
+        color = "#facc15";
+      } else if (isHelo) {
+        icon = "sg-helo";
+        color = "#c084fc";
+      } else if (f.is_military) {
+        icon = "sg-mil";
+        color = "#ef4444";
+      }
 
       features.push({
         type: "Feature",
@@ -165,11 +184,12 @@
         properties: {
           icao24: f.icao24 || "",
           callsign: f.callsign || f.icao24 || "UNKNOWN",
-          model: f.model || f.type || "",
+          model: f.desc || f.model || f.type || "",
           alt_ft: f.alt_ft != null ? Math.round(f.alt_ft) : 0,
           speed_kts: f.speed_kts != null ? Math.round(f.speed_kts) : 0,
           heading: Number.isFinite(f.heading) ? f.heading : 0,
           icon: icon,
+          color: color,
           sortKey: isSelected ? 10 : (f.is_military ? 5 : 1)
         }
       });
@@ -219,115 +239,18 @@
     };
   }
 
-  function setupOverlayLayers() {
-    if (!globeMap) return;
-    isStyleReady = true;
+  function bindInteractionEvents() {
+    if (!globeMap || eventsBound) return;
+    eventsBound = true;
 
-    try {
-      globeMap.setProjection({ type: "globe" });
-    } catch (e) {}
-
-    // Register aircraft sprites
-    const icons = [
-      ["sg-mil", makeAircraftIconCanvas("#ef4444", "#7f1d1d", false, false)],
-      ["sg-com", makeAircraftIconCanvas("#38bdf8", "#0c4a6e", false, false)],
-      ["sg-helo", makeAircraftIconCanvas("#c084fc", "#581c87", true, false)],
-      ["sg-selected", makeAircraftIconCanvas("#facc15", "#713f12", false, true)]
-    ];
-    icons.forEach(([name, img]) => {
-      if (!globeMap.hasImage(name)) {
-        globeMap.addImage(name, img, { pixelRatio: 2 });
-      }
-    });
-
-    // 1. FIR Indonesia Airspace Boundaries
-    globeMap.addSource("fir-source", {
-      type: "geojson",
-      data: pendingState.firGeoJson || { type: "FeatureCollection", features: [] }
-    });
-    globeMap.addLayer({
-      id: "fir-line-layer",
-      type: "line",
-      source: "fir-source",
-      layout: { visibility: pendingState.firVisible ? "visible" : "none" },
-      paint: {
-        "line-color": "#f97316",
-        "line-width": 2,
-        "line-opacity": 0.85,
-        "line-dasharray": [4, 3]
-      }
-    });
-
-    // 2. Indonesia 3° Outer Perimeter Box
-    globeMap.addSource("indobox-source", {
-      type: "geojson",
-      data: buildIndoBoxGeoJson(pendingState.indoBox)
-    });
-    globeMap.addLayer({
-      id: "indobox-line-layer",
-      type: "line",
-      source: "indobox-source",
-      layout: { visibility: pendingState.indoBoxVisible ? "visible" : "none" },
-      paint: {
-        "line-color": "#10b981",
-        "line-width": 2,
-        "line-opacity": 0.82,
-        "line-dasharray": [5, 3]
-      }
-    });
-
-    // 3. Selected Aircraft Trail
-    globeMap.addSource("trail-source", {
-      type: "geojson",
-      data: buildTrailGeoJson(pendingState.trailCoords)
-    });
-    globeMap.addLayer({
-      id: "trail-line-layer",
-      type: "line",
-      source: "trail-source",
-      paint: {
-        "line-color": "#38bdf8",
-        "line-width": 2.5,
-        "line-opacity": 0.9,
-        "line-dasharray": [3, 2]
-      }
-    });
-
-    // 4. Flights Symbol Layer
-    globeMap.addSource("flights-source", {
-      type: "geojson",
-      data: buildFlightsGeoJson(pendingState.flights, pendingState.selectedIcao)
-    });
-    globeMap.addLayer({
-      id: "flights-symbol-layer",
-      type: "symbol",
-      source: "flights-source",
-      layout: {
-        "icon-image": ["get", "icon"],
-        "icon-size": [
-          "interpolate", ["linear"], ["zoom"],
-          1.5, 0.42,
-          4, 0.62,
-          8, 0.85
-        ],
-        "icon-rotate": ["get", "heading"],
-        "icon-rotation-alignment": "map",
-        "icon-allow-overlap": true,
-        "icon-ignore-placement": true,
-        "symbol-sort-key": ["get", "sortKey"]
-      }
-    });
-
-    // Click to select aircraft
-    globeMap.on("click", "flights-symbol-layer", (e) => {
+    const handleClick = (e) => {
       const feat = e.features && e.features[0];
       if (feat && feat.properties && feat.properties.icao24 && typeof onSelectFlightCb === "function") {
         onSelectFlightCb(feat.properties.icao24);
       }
-    });
+    };
 
-    // Hover tooltip
-    globeMap.on("mouseenter", "flights-symbol-layer", (e) => {
+    const handleEnter = (e) => {
       globeMap.getCanvas().style.cursor = "pointer";
       const feat = e.features && e.features[0];
       if (!feat || !feat.properties) return;
@@ -349,30 +272,184 @@
           )
           .addTo(globeMap);
       }
-    });
+    };
 
-    globeMap.on("mouseleave", "flights-symbol-layer", () => {
+    const handleLeave = () => {
       globeMap.getCanvas().style.cursor = "";
       if (hoverPopup) hoverPopup.remove();
+    };
+
+    ["flights-symbol-layer", "flights-circle-layer"].forEach((layerId) => {
+      globeMap.on("click", layerId, handleClick);
+      globeMap.on("mouseenter", layerId, handleEnter);
+      globeMap.on("mouseleave", layerId, handleLeave);
     });
   }
 
+  function setupOverlayLayers() {
+    if (!globeMap) return;
+    isStyleReady = true;
+
+    // Register aircraft sprites
+    const icons = [
+      ["sg-mil", makeAircraftIconCanvas("#ef4444", "#ffffff", false, false)],
+      ["sg-com", makeAircraftIconCanvas("#38bdf8", "#0c4a6e", false, false)],
+      ["sg-helo", makeAircraftIconCanvas("#c084fc", "#ffffff", true, false)],
+      ["sg-selected", makeAircraftIconCanvas("#facc15", "#713f12", false, true)]
+    ];
+    icons.forEach(([name, img]) => {
+      try {
+        if (!globeMap.hasImage(name)) {
+          globeMap.addImage(name, img, { pixelRatio: 2 });
+        }
+      } catch (e) {}
+    });
+
+    // 1. FIR Indonesia Airspace Boundaries
+    if (!globeMap.getSource("fir-source")) {
+      globeMap.addSource("fir-source", {
+        type: "geojson",
+        data: pendingState.firGeoJson || { type: "FeatureCollection", features: [] }
+      });
+    }
+    if (!globeMap.getLayer("fir-line-layer")) {
+      globeMap.addLayer({
+        id: "fir-line-layer",
+        type: "line",
+        source: "fir-source",
+        layout: { visibility: pendingState.firVisible ? "visible" : "none" },
+        paint: {
+          "line-color": "#f97316",
+          "line-width": 2,
+          "line-opacity": 0.85,
+          "line-dasharray": [4, 3]
+        }
+      });
+    }
+
+    // 2. Indonesia 3° Outer Perimeter Box
+    if (!globeMap.getSource("indobox-source")) {
+      globeMap.addSource("indobox-source", {
+        type: "geojson",
+        data: buildIndoBoxGeoJson(pendingState.indoBox)
+      });
+    }
+    if (!globeMap.getLayer("indobox-line-layer")) {
+      globeMap.addLayer({
+        id: "indobox-line-layer",
+        type: "line",
+        source: "indobox-source",
+        layout: { visibility: pendingState.indoBoxVisible ? "visible" : "none" },
+        paint: {
+          "line-color": "#10b981",
+          "line-width": 2,
+          "line-opacity": 0.85,
+          "line-dasharray": [5, 3]
+        }
+      });
+    }
+
+    // 3. Selected Aircraft Trail
+    if (!globeMap.getSource("trail-source")) {
+      globeMap.addSource("trail-source", {
+        type: "geojson",
+        data: buildTrailGeoJson(pendingState.trailCoords)
+      });
+    }
+    if (!globeMap.getLayer("trail-line-layer")) {
+      globeMap.addLayer({
+        id: "trail-line-layer",
+        type: "line",
+        source: "trail-source",
+        paint: {
+          "line-color": "#38bdf8",
+          "line-width": 2.5,
+          "line-opacity": 0.9,
+          "line-dasharray": [3, 2]
+        }
+      });
+    }
+
+    // 4. Flights Source + Guaranteed Circle Dot Layer + Rotated Aircraft Icon Layer
+    const flightData = buildFlightsGeoJson(pendingState.flights, pendingState.selectedIcao);
+    if (!globeMap.getSource("flights-source")) {
+      globeMap.addSource("flights-source", {
+        type: "geojson",
+        data: flightData
+      });
+    } else {
+      globeMap.getSource("flights-source").setData(flightData);
+    }
+
+    if (!globeMap.getLayer("flights-circle-layer")) {
+      globeMap.addLayer({
+        id: "flights-circle-layer",
+        type: "circle",
+        source: "flights-source",
+        paint: {
+          "circle-radius": [
+            "interpolate", ["linear"], ["zoom"],
+            1, 3.2,
+            3, 4.5,
+            6, 6.0
+          ],
+          "circle-color": ["get", "color"],
+          "circle-opacity": 0.45,
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 0.8,
+          "circle-stroke-opacity": 0.7
+        }
+      });
+    }
+
+    if (!globeMap.getLayer("flights-symbol-layer")) {
+      globeMap.addLayer({
+        id: "flights-symbol-layer",
+        type: "symbol",
+        source: "flights-source",
+        layout: {
+          "icon-image": ["get", "icon"],
+          "icon-size": [
+            "interpolate", ["linear"], ["zoom"],
+            1.2, 0.48,
+            3.5, 0.68,
+            7, 0.92
+          ],
+          "icon-rotate": ["get", "heading"],
+          "icon-rotation-alignment": "map",
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "symbol-sort-key": ["get", "sortKey"]
+        }
+      });
+    }
+
+    bindInteractionEvents();
+  }
+
   function init(containerId, options = {}) {
+    if (options.flights) pendingState.flights = options.flights;
+    if (options.selectedIcao !== undefined) pendingState.selectedIcao = options.selectedIcao;
+    if (options.firGeoJson) pendingState.firGeoJson = options.firGeoJson;
+    if (options.firVisible !== undefined) pendingState.firVisible = !!options.firVisible;
+    if (options.indoBox) pendingState.indoBox = options.indoBox;
+    if (options.indoBoxVisible !== undefined) pendingState.indoBoxVisible = !!options.indoBoxVisible;
+    if (options.onSelectFlight) onSelectFlightCb = options.onSelectFlight;
+
     if (globeMap) return true;
     if (!window.maplibregl) {
       console.warn("[GLOBE3D] MapLibre GL JS not loaded.");
       return false;
     }
 
-    currentBasemap = options.basemap || "dark";
-    onSelectFlightCb = options.onSelectFlight || null;
+    currentBasemap = TILE_SOURCES[options.basemap] ? options.basemap : "dark";
 
     globeMap = new window.maplibregl.Map({
       container: containerId,
       style: buildStyle(currentBasemap),
-      center: [116.5, -3.0],
-      zoom: 2.6,
-      pitch: 18,
+      center: [116.5, -2.5],
+      zoom: 2.35,
+      pitch: 0,
       bearing: 0,
       antialias: true,
       attributionControl: false
@@ -381,11 +458,24 @@
     globeMap.addControl(new window.maplibregl.NavigationControl({ visualizePitch: true }), "top-left");
 
     globeMap.on("style.load", setupOverlayLayers);
+    globeMap.on("load", () => {
+      if (!isStyleReady) setupOverlayLayers();
+      globeMap.easeTo({
+        center: [116.5, -2.5],
+        zoom: 2.35,
+        pitch: 0,
+        bearing: 0,
+        padding: GLOBE_PADDING,
+        duration: 400
+      });
+      setFlights(pendingState.flights, pendingState.selectedIcao);
+    });
     return true;
   }
 
   function setBasemap(basemapKey) {
     const key = TILE_SOURCES[basemapKey] ? basemapKey : "dark";
+    if (currentBasemap === key && isStyleReady) return;
     currentBasemap = key;
     if (!globeMap) return;
     isStyleReady = false;
@@ -431,13 +521,14 @@
     if (src) src.setData(buildTrailGeoJson(pendingState.trailCoords));
   }
 
-  function flyTo(lat, lon, zoom = 4.2, pitch = 22) {
+  function flyTo(lat, lon, zoom = 4.2, pitch = 18) {
     if (!globeMap || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
     globeMap.flyTo({
       center: [lon, lat],
       zoom: Math.max(1.2, Math.min(10, zoom)),
       pitch: pitch,
-      duration: 1100,
+      padding: GLOBE_PADDING,
+      duration: 1000,
       essential: true
     });
   }
@@ -445,11 +536,12 @@
   function fitIndonesia() {
     if (!globeMap) return;
     globeMap.flyTo({
-      center: [116.5, -3.0],
-      zoom: 2.8,
-      pitch: 18,
+      center: [116.5, -2.5],
+      zoom: 2.35,
+      pitch: 0,
       bearing: 0,
-      duration: 1100,
+      padding: GLOBE_PADDING,
+      duration: 950,
       essential: true
     });
   }

@@ -414,6 +414,12 @@
         if (!g.isReady()) {
           g.init("radarGlobe3D", {
             basemap: currentBasemapKey,
+            flights: filteredFlights,
+            selectedIcao: selectedIcao,
+            firGeoJson: firGeoJsonCache,
+            firVisible: isFirVisible,
+            indoBox: INDONESIA_OUTER_BOX,
+            indoBoxVisible: filters.indoBoxOnly,
             onSelectFlight: (icao) => {
               const target = filteredFlights.find(x => x.icao24 === icao) || allFlights.find(x => x.icao24 === icao);
               if (target) selectTarget(target, true);
@@ -421,10 +427,10 @@
           });
         } else {
           g.setBasemap(currentBasemapKey);
+          g.setFirData(firGeoJsonCache, isFirVisible);
+          g.setIndoBox(INDONESIA_OUTER_BOX, filters.indoBoxOnly);
+          g.setFlights(filteredFlights, selectedIcao);
         }
-        g.setFirData(firGeoJsonCache, isFirVisible);
-        g.setIndoBox(INDONESIA_OUTER_BOX, filters.indoBoxOnly);
-        g.setFlights(filteredFlights, selectedIcao);
         window.requestAnimationFrame(() => {
           g.resize();
           if (!selectedIcao) g.fitIndonesia();
