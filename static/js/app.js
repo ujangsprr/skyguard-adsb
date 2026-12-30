@@ -2094,6 +2094,20 @@
     }
   }
 
+  function renderArticleParagraphs(container, text) {
+    if (!container) return;
+    container.innerHTML = "";
+    const blocks = (text || "").split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
+    if (!blocks.length) return;
+    blocks.forEach((para) => {
+      const p = document.createElement("p");
+      p.textContent = para;
+      p.style.margin = "0 0 12px 0";
+      p.style.lineHeight = "1.7";
+      container.appendChild(p);
+    });
+  }
+
   async function openArticleDetail(art) {
     const backdrop = document.getElementById("newsDetailBackdrop");
     const mediaEl = document.getElementById("modalArticleMedia");
@@ -2120,9 +2134,6 @@
       summaryEl.textContent = hasDistinctSummary ? art.summary : "";
       summaryEl.style.display = hasDistinctSummary ? "block" : "none";
     }
-    if (contentEl) {
-      contentEl.textContent = art.content || (art.summary && art.has_excerpt !== false ? art.summary : "Ringkasan penuh tersedia di portal sumber asli melalui tombol 'Buka Sumber Asli' di bawah.");
-    }
 
     if (sourceBar && directLink) {
       if (articleUrl) {
@@ -2143,23 +2154,58 @@
       }
     }
 
+    if (art.full_content_fetched && art.content) {
+      renderArticleParagraphs(contentEl, art.content);
+    } else if (contentEl) {
+      contentEl.innerHTML = `<div class="news-loading-state" style="padding:20px 0;"><div class="news-spinner"></div><span>Mengambil isi berita lengkap dari portal sumber...</span></div>`;
+    }
+
     backdrop.style.display = "flex";
 
-    // If full content is missing, query detail endpoint
-    if (!art.content && art.id) {
+    // Fetch full article body on-demand from backend extractor
+    if (!art.full_content_fetched && (art.id || articleUrl)) {
       try {
-        const res = await fetch(`/api/news/detail?id=${encodeURIComponent(art.id)}`);
+        const params = new URLSearchParams();
+        if (art.id) params.set("id", art.id);
+        if (articleUrl) params.set("url", articleUrl);
+        const res = await fetch(`/api/news/detail?${params.toString()}`);
         if (res.ok) {
           const json = await res.json();
           if (json.status === "success" && json.data && json.data.articles && json.data.articles[0]) {
             const fullArt = json.data.articles[0];
-            if (fullArt.content && contentEl) {
-              contentEl.textContent = fullArt.content;
+            art.full_content_fetched = true;
+            if (fullArt.url) {
+              const resolvedUrl = getNewsArticleUrl(fullArt.url);
+              if (resolvedUrl) {
+                art.url = resolvedUrl;
+                if (directLink) {
+                  directLink.href = resolvedUrl;
+                  directLink.textContent = resolvedUrl;
+                  if (sourceBar) sourceBar.style.display = "flex";
+                }
+                if (extLink) {
+                  extLink.href = resolvedUrl;
+                  extLink.style.display = "inline-flex";
+                }
+              }
+            }
+            if (fullArt.summary && fullArt.has_excerpt) {
+              art.summary = fullArt.summary;
+              art.has_excerpt = true;
+              if (summaryEl) {
+                summaryEl.textContent = fullArt.summary;
+                summaryEl.style.display = "block";
+              }
+            }
+            if (fullArt.content) {
+              art.content = fullArt.content;
+              renderArticleParagraphs(contentEl, fullArt.content);
             }
           }
         }
       } catch (e) {
         console.warn("[NEWS DETAIL] Error:", e);
+        renderArticleParagraphs(contentEl, "Gagal memuat isi berita otomatis. Silakan klik 'Buka Sumber Asli' di bawah.");
       }
     }
   }

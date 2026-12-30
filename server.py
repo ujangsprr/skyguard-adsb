@@ -2366,18 +2366,151 @@ class IndonesianNewsService:
             }
         }
 
-    def get_article_detail(self, article_id):
-        if not article_id:
-            return {"status": "error", "message": "ID is required"}
+    def _extract_article_body(self, url):
+        """Fetch publisher article HTML and extract clean summary & readable paragraphs."""
+        import html
+        import re
+
+        resolved = self._resolve_google_news_url(url)
+        if not resolved or "news.google.com" in resolved:
+            return {"url": resolved or url, "summary": "", "paragraphs": []}
+
+        req = urllib.request.Request(
+            resolved,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "id-ID,id;q=0.9,en;q=0.8",
+                "Accept-Encoding": "gzip, deflate"
+            }
+        )
+        with urllib.request.urlopen(req, timeout=8, context=_SSL_CTX) as resp:
+            raw = resp.read()
+            final_url = resp.geturl() or resolved
+            enc = (resp.info().get("Content-Encoding") or "").lower()
+            if enc == "gzip":
+                raw = gzip.decompress(raw)
+            elif enc == "deflate":
+                import zlib
+                raw = zlib.decompress(raw)
+            page_html = raw.decode("utf-8", "ignore")
+
+        # Extract meta description / og:description for lead summary
+        summary = ""
+        for pat in (
+            r'(?is)<meta[^>]+property=["\']og:description["\'][^>]+content=["\']([^"\']+)["\']',
+            r'(?is)<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:description["\']',
+            r'(?is)<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']',
+            r'(?is)<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\']description["\']',
+        ):
+            m = re.search(pat, page_html)
+            if m:
+                cand = re.sub(r"\s+", " ", html.unescape(m.group(1))).strip()
+                if len(cand) >= 35:
+                    summary = cand
+                    break
+
+        # Strip noisy blocks before extracting paragraphs
+        cleaned = re.sub(
+            r"(?is)<(script|style|noscript|nav|footer|aside|header|form|svg|iframe|figcaption|button)[^>]*>.*?</\1>",
+            " ",
+            page_html
+        )
+        art_m = re.search(r"(?is)<article[^>]*>(.*?)</article>", cleaned)
+        main_m = re.search(r"(?is)<main[^>]*>(.*?)</main>", cleaned) if not art_m else None
+        scope = art_m.group(1) if art_m else (main_m.group(1) if main_m else cleaned)
+
+        boilerplate_re = re.compile(
+            r"(?i)^(baca juga|simak juga|lihat juga|berita terkait|artikel terkait|copyright|hak cipta|"
+            r"ikuti kami|follow us|advertisement|iklan|download aplikasi|scroll to continue|halaman selanjutnya|"
+            r"reporter:|editor:|penulis:|sumber:|tag:|bagikan:|share:|komentar)"
+        )
+        paragraphs = []
+        seen_p = set()
+        for pm in re.findall(r"(?is)<p[^>]*>(.*?)</p>", scope):
+            p = html.unescape(re.sub(r"<[^>]+>", " ", pm))
+            p = re.sub(r"\s+", " ", p).strip()
+            if len(p) < 50 or boilerplate_re.search(p):
+                continue
+            key = re.sub(r"\W+", "", p.lower())[:60]
+            if key in seen_p:
+                continue
+            seen_p.add(key)
+            paragraphs.append(p)
+            if len(paragraphs) >= 12:
+                break
+
+        return {
+            "url": final_url,
+            "summary": summary,
+            "paragraphs": paragraphs
+        }
+
+    def get_article_detail(self, article_id, url=None):
+        if not article_id and not url:
+            return {"status": "error", "message": "ID or URL is required"}
 
         now = time.time()
+        cached_art = None
         with self.lock:
-            if article_id in self.detail_cache:
+            if article_id and article_id in self.detail_cache:
                 ts, cached_data = self.detail_cache[article_id]
                 if (now - ts) < 3600:
-                    return cached_data
+                    arts = cached_data.get("data", {}).get("articles", [])
+                    if arts:
+                        cached_art = dict(arts[0])
+                        if cached_art.get("full_content_fetched"):
+                            return cached_data
 
-        return {"status": "error", "message": "Artikel tidak ditemukan di cache."}
+        target_url = (cached_art.get("url") if cached_art else None) or url or ""
+        extracted = {"url": target_url, "summary": "", "paragraphs": []}
+        if target_url:
+            try:
+                extracted = self._extract_article_body(target_url)
+            except Exception as e:
+                print(f"[NEWS DETAIL WARN] Failed extracting body from {target_url[:70]}: {e}")
+
+        art_out = dict(cached_art) if cached_art else {
+            "id": article_id or "detail",
+            "title": "",
+            "media": "Media Indonesia",
+            "published_date": "",
+            "url": target_url
+        }
+
+        if extracted.get("url"):
+            art_out["url"] = extracted["url"]
+        if extracted.get("summary"):
+            art_out["summary"] = extracted["summary"]
+            art_out["has_excerpt"] = True
+
+        paras = extracted.get("paragraphs") or []
+        if paras:
+            art_out["content"] = "\n\n".join(paras)
+            art_out["has_full_body"] = True
+        elif extracted.get("summary"):
+            art_out["content"] = extracted["summary"]
+            art_out["has_full_body"] = True
+        else:
+            art_out["content"] = (
+                "Portal sumber membatasi pembacaan otomatis dari server ini. "
+                "Silakan klik tombol 'Buka Sumber Asli' di bawah untuk membaca artikel lengkap langsung di situs media."
+            )
+            art_out["has_full_body"] = False
+
+        art_out["full_content_fetched"] = True
+        result = {
+            "status": "success",
+            "is_fallback": False,
+            "source": "google_news_rss",
+            "data": {"articles": [art_out]}
+        }
+
+        if article_id:
+            with self.lock:
+                self.detail_cache[article_id] = (now, result)
+
+        return result
 
 class MilitaryRadarHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -2592,7 +2725,8 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
         elif path == "/api/news/detail":
             query_params = urllib.parse.parse_qs(parsed.query)
             article_id = query_params.get("id", [""])[0]
-            result = news_service.get_article_detail(article_id)
+            article_url = query_params.get("url", [""])[0]
+            result = news_service.get_article_detail(article_id, url=article_url)
             self._send_json(result)
             return
 
