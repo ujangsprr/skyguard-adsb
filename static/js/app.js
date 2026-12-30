@@ -316,6 +316,17 @@
       }
     });
 
+    // Re-render markers on pan/zoom for viewport culling efficiency
+    let moveRenderTimer = null;
+    map.on("moveend", () => {
+      clearTimeout(moveRenderTimer);
+      moveRenderTimer = setTimeout(() => {
+        if (filteredFlights && filteredFlights.length > 0) {
+          renderMarkers();
+        }
+      }, 120);
+    });
+
     // Load clean FIR boundaries without any text or labels
     loadFirIndonesia();
   }
@@ -389,20 +400,31 @@
     TopLoader.start();
 
     try {
-      // Always fetch all-flights endpoint to get both military+commercial
-      const url = isManual ? "/api/refresh-all" : "/api/all-flights";
+      // Fetch only what the active mode needs (military-only is ~20x smaller than all-flights)
+      const isMilOnly = (flightMode === 'military');
+      const url = isManual
+        ? (isMilOnly ? "/api/refresh" : "/api/refresh-all")
+        : (isMilOnly ? "/api/military-flights" : "/api/all-flights");
       const method = isManual ? "POST" : "GET";
       
       const response = await fetch(url, { method });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       
       const data = await response.json();
-      const allData = data.flights || [];
+      const fetchedData = data.flights || [];
       const stats = data.stats || {};
 
-      // Separate military and commercial
-      allFlightsRaw = allData.filter(f => f.is_military);
-      allFlightsAll = allData;
+      if (isMilOnly) {
+        allFlightsRaw = fetchedData;
+        if (!allFlightsAll.length) {
+          allFlightsAll = fetchedData;
+        }
+        window.__skyguardHasAllFlights = false;
+      } else {
+        allFlightsRaw = fetchedData.filter(f => f.is_military);
+        allFlightsAll = fetchedData;
+        window.__skyguardHasAllFlights = true;
+      }
 
       // Set allFlights based on current mode
       updateFlightsByMode();
@@ -678,13 +700,40 @@
     renderTelemetryTable();
   }
 
-  // Render or Update Map Markers efficiently
+  // Render or Update Map Markers efficiently (with Viewport Culling + Marker Cap)
+  const MAX_RENDERED_MARKERS = 650;
   function renderMarkers() {
     const currentIcaos = new Set();
+    const bounds = map ? map.getBounds().pad(0.25) : null;
 
-    filteredFlights.forEach(flight => {
-      if (!Number.isFinite(flight.lat) || !Number.isFinite(flight.lon)) return;
+    // 1. Filter to aircraft inside visible map bounds (always keep selected target)
+    let visibleFlights = [];
+    for (let i = 0; i < filteredFlights.length; i++) {
+      const flight = filteredFlights[i];
+      if (!Number.isFinite(flight.lat) || !Number.isFinite(flight.lon)) continue;
+      const isSelected = flight.icao24 === selectedIcao;
+      if (!bounds || isSelected || bounds.contains([flight.lat, flight.lon])) {
+        visibleFlights.push(flight);
+      }
+    }
 
+    // 2. Cap rendered SVG markers when zoomed out globally so DOM stays fast
+    if (visibleFlights.length > MAX_RENDERED_MARKERS) {
+      visibleFlights.sort((a, b) => {
+        const score = (f) => (
+          (f.icao24 === selectedIcao ? 1000 : 0) +
+          (f.is_emergency || f.max_severity === "critical" ? 500 : 0) +
+          (f.in_fir_indonesia ? 200 : 0) +
+          (f.is_military ? 100 : 0) +
+          (f.has_detection ? 50 : 0) +
+          (!f.on_ground ? 10 : 0)
+        );
+        return score(b) - score(a);
+      });
+      visibleFlights = visibleFlights.slice(0, MAX_RENDERED_MARKERS);
+    }
+
+    visibleFlights.forEach(flight => {
       currentIcaos.add(flight.icao24);
       const isSelected = flight.icao24 === selectedIcao;
       const icon = AircraftIcons.createMarkerIcon(flight, isSelected);
@@ -710,10 +759,118 @@
         markersMap.delete(icao);
       }
     });
-  }  // Render Sidebar Flight Cards
+  }
+
+  // Render Sidebar Flight Cards (Incremental Batched Rendering)
+  const LIST_BATCH_SIZE = 80;
+  let renderedListCount = 0;
+
+  function buildFlightCardElement(flight) {
+    const isCommercial = flight.is_commercial;
+    const hasCritical = flight.is_emergency || flight.max_severity === "critical";
+    const hasWarning = flight.max_severity === "warning";
+
+    const card = document.createElement("div");
+    card.className = `flight-card ${flight.icao24 === selectedIcao ? "active" : ""} ${hasCritical ? "has-critical" : (hasWarning ? "has-warning" : "")} ${flight.in_fir_indonesia ? "in-fir-indo" : ""} ${isCommercial ? "is-commercial" : ""}`;
+    card.dataset.icao = flight.icao24;
+
+    const altDisplay = flight.on_ground ? "ON GROUND" : (flight.alt_ft ? `${flight.alt_ft.toLocaleString()} ft` : "N/A");
+    const speedDisplay = flight.speed_kts ? `${flight.speed_kts} kts` : "N/A";
+    const modelDisplay = flight.desc || flight.type_code || (isCommercial ? "Commercial Aircraft" : "Tactical Airframe");
+
+    const firBadgeHtml = flight.in_fir_indonesia
+      ? `<span class="card-fir-badge">${flight.fir_name || 'FIR INDO'}</span>`
+      : "";
+
+    const sourceBadgeHtml = (flight.data_source && flight.data_source.includes("pushbuild"))
+      ? `<span class="card-source-badge" title="Source: ${escapeHtml(flight.data_source.toUpperCase())}">${flight.data_source === "opensky+pushbuild" ? "OS+PB" : "PUSHBUILD"}</span>`
+      : "";
+
+    let miniBadgesHtml = "";
+    if (flight.detections && flight.detections.length > 0) {
+      miniBadgesHtml = `<div class="card-detections-row">` +
+        flight.detections.slice(0, 3).map(d => `<span class="det-badge ${d.severity}">${d.label}</span>`).join("") +
+        (flight.detections.length > 3 ? `<span class="det-badge info">+${flight.detections.length - 3}</span>` : "") +
+        `</div>`;
+    }
+
+    const CAT_LABEL_MAP = {
+      heavy: 'WIDEBODY', airline: 'AIRLINE', cargo_commercial: 'CARGO',
+      charter: 'CHARTER', turboprop: 'TURBOPROP', business_jet: 'BIZJET',
+      light_aircraft: 'LIGHT GA', helicopter: 'HELICOPTER', general_aviation: 'GEN. AVIATION',
+      fighter: 'FIGHTER', bomber: 'BOMBER', transport: 'MIL TRANSPORT',
+      tanker: 'TANKER', recon: 'ISR/RECON', trainer: 'TRAINER',
+      drone: 'UAV/DRONE', military_general: 'MILITARY'
+    };
+    const typeLabel = CAT_LABEL_MAP[flight.category] || (flight.category || 'UNKNOWN').replace(/_/g, ' ').toUpperCase();
+    const typeCodePart = flight.type_code ? ` · ${flight.type_code}` : '';
+
+    card.innerHTML = `
+      <div class="flight-card-top">
+        <div class="card-callsign">
+          <span>${flight.callsign}</span>
+          <span class="card-icao-badge">#${flight.icao24}</span>
+          ${firBadgeHtml}
+          ${sourceBadgeHtml}
+        </div>
+        <div class="card-country-flag">${flight.country || "Unknown"}</div>
+      </div>
+      <div class="card-model-row">
+        <span>${modelDisplay}</span>
+        <span class="card-type-badge cat-${(flight.category || 'general').replace(/_/g, '-')}">${typeLabel}${typeCodePart}</span>
+      </div>
+      ${miniBadgesHtml}
+      <div class="card-route-row">
+        <span>${flight.origin || (isCommercial ? 'Origin' : 'Tactical Origin')}</span>
+        <span>➔</span>
+        <span>${flight.destination || (isCommercial ? 'Destination' : 'In Flight')}</span>
+      </div>
+      <div class="card-telemetry-row">
+        <div class="telemetry-item">ALT: <span>${altDisplay}</span></div>
+        <div class="telemetry-item">SPD: <span>${speedDisplay}</span></div>
+        <div class="telemetry-item">SQK: <span>${flight.squawk || "---"}</span></div>
+      </div>
+    `;
+
+    card.addEventListener("click", () => {
+      selectTarget(flight, true);
+    });
+
+    return card;
+  }
+
+  function appendFlightCardBatch() {
+    const container = document.getElementById("flightsListContainer");
+    if (!container || renderedListCount >= filteredFlights.length) return;
+
+    const existingMore = container.querySelector(".flight-list-load-more");
+    if (existingMore) existingMore.remove();
+
+    const end = Math.min(renderedListCount + LIST_BATCH_SIZE, filteredFlights.length);
+    const frag = document.createDocumentFragment();
+    for (let i = renderedListCount; i < end; i++) {
+      frag.appendChild(buildFlightCardElement(filteredFlights[i]));
+    }
+    renderedListCount = end;
+
+    if (renderedListCount < filteredFlights.length) {
+      const remaining = filteredFlights.length - renderedListCount;
+      const moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "flight-list-load-more";
+      moreBtn.style.cssText = "width:100%;padding:8px;margin-top:6px;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:6px;color:var(--accent-cyan);font-size:0.75rem;font-weight:600;cursor:pointer;";
+      moreBtn.textContent = `Muat ${Math.min(LIST_BATCH_SIZE, remaining)} lagi (${remaining} tersisa)`;
+      moreBtn.addEventListener("click", appendFlightCardBatch);
+      frag.appendChild(moreBtn);
+    }
+
+    container.appendChild(frag);
+  }
+
   function renderFlightsList() {
     const container = document.getElementById("flightsListContainer");
     container.innerHTML = "";
+    renderedListCount = 0;
 
     if (filteredFlights.length === 0) {
       container.innerHTML = `
@@ -724,81 +881,17 @@
       return;
     }
 
-    filteredFlights.forEach(flight => {
-      const isCommercial = flight.is_commercial;
-      const hasCritical = flight.is_emergency || flight.max_severity === "critical";
-      const hasWarning = flight.max_severity === "warning";
+    appendFlightCardBatch();
 
-      const card = document.createElement("div");
-      card.className = `flight-card ${flight.icao24 === selectedIcao ? "active" : ""} ${hasCritical ? "has-critical" : (hasWarning ? "has-warning" : "")} ${flight.in_fir_indonesia ? "in-fir-indo" : ""} ${isCommercial ? "is-commercial" : ""}`;
-      card.dataset.icao = flight.icao24;
-
-      const altDisplay = flight.on_ground ? "ON GROUND" : (flight.alt_ft ? `${flight.alt_ft.toLocaleString()} ft` : "N/A");
-      const speedDisplay = flight.speed_kts ? `${flight.speed_kts} kts` : "N/A";
-      const modelDisplay = flight.desc || flight.type_code || (isCommercial ? "Commercial Aircraft" : "Tactical Airframe");
-
-      const firBadgeHtml = flight.in_fir_indonesia 
-        ? `<span class="card-fir-badge">${flight.fir_name || 'FIR INDO'}</span>` 
-        : "";
-
-      const sourceBadgeHtml = (flight.data_source && flight.data_source.includes("pushbuild"))
-        ? `<span class="card-source-badge" title="Source: ${escapeHtml(flight.data_source.toUpperCase())}">${flight.data_source === "opensky+pushbuild" ? "OS+PB" : "PUSHBUILD"}</span>`
-        : "";
-
-      // Mini detection badges
-      let miniBadgesHtml = "";
-      if (flight.detections && flight.detections.length > 0) {
-        miniBadgesHtml = `<div class="card-detections-row">` + 
-          flight.detections.slice(0, 3).map(d => `<span class="det-badge ${d.severity}">${d.label}</span>`).join("") +
-          (flight.detections.length > 3 ? `<span class="det-badge info">+${flight.detections.length - 3}</span>` : "") +
-          `</div>`;
-      }
-
-      // Category label and color for card badge
-      const CAT_LABEL_MAP = {
-        heavy: 'WIDEBODY', airline: 'AIRLINE', cargo_commercial: 'CARGO',
-        charter: 'CHARTER', turboprop: 'TURBOPROP', business_jet: 'BIZJET',
-        light_aircraft: 'LIGHT GA', helicopter: 'HELICOPTER', general_aviation: 'GEN. AVIATION',
-        fighter: 'FIGHTER', bomber: 'BOMBER', transport: 'MIL TRANSPORT',
-        tanker: 'TANKER', recon: 'ISR/RECON', trainer: 'TRAINER',
-        drone: 'UAV/DRONE', military_general: 'MILITARY'
-      };
-      const typeLabel = CAT_LABEL_MAP[flight.category] || (flight.category || 'UNKNOWN').replace(/_/g, ' ').toUpperCase();
-      const typeCodePart = flight.type_code ? ` · ${flight.type_code}` : '';
-
-      card.innerHTML = `
-        <div class="flight-card-top">
-          <div class="card-callsign">
-            <span>${flight.callsign}</span>
-            <span class="card-icao-badge">#${flight.icao24}</span>
-            ${firBadgeHtml}
-            ${sourceBadgeHtml}
-          </div>
-          <div class="card-country-flag">${flight.country || "Unknown"}</div>
-        </div>
-        <div class="card-model-row">
-          <span>${modelDisplay}</span>
-          <span class="card-type-badge cat-${(flight.category || 'general').replace(/_/g, '-')}">${typeLabel}${typeCodePart}</span>
-        </div>
-        ${miniBadgesHtml}
-        <div class="card-route-row">
-          <span>${flight.origin || (isCommercial ? 'Origin' : 'Tactical Origin')}</span>
-          <span>➔</span>
-          <span>${flight.destination || (isCommercial ? 'Destination' : 'In Flight')}</span>
-        </div>
-        <div class="card-telemetry-row">
-          <div class="telemetry-item">ALT: <span>${altDisplay}</span></div>
-          <div class="telemetry-item">SPD: <span>${speedDisplay}</span></div>
-          <div class="telemetry-item">SQK: <span>${flight.squawk || "---"}</span></div>
-        </div>
-      `;
-
-      card.addEventListener("click", () => {
-        selectTarget(flight, true);
+    if (!container.dataset.scrollBound) {
+      container.dataset.scrollBound = "1";
+      container.addEventListener("scroll", () => {
+        if (renderedListCount < filteredFlights.length &&
+            container.scrollTop + container.clientHeight >= container.scrollHeight - 120) {
+          appendFlightCardBatch();
+        }
       });
-
-      container.appendChild(card);
-    });
+    }
   }
 
   // Update Left Target HUD Panel with live flight telemetry
@@ -1181,12 +1274,19 @@
     refreshMapLayout();
   }
 
-  // Populate Telemetry Drawer Table
+  // Populate Telemetry Drawer Table (Lazy-rendered only when drawer is open)
   function renderTelemetryTable() {
+    const drawer = document.getElementById("telemetryDrawer");
+    if (!drawer || !drawer.classList.contains("open")) return;
+
     const tbody = document.getElementById("telemetryTableBody");
     tbody.innerHTML = "";
 
-    filteredFlights.forEach(f => {
+    const MAX_TABLE_ROWS = 400;
+    const rowsToRender = filteredFlights.slice(0, MAX_TABLE_ROWS);
+    const frag = document.createDocumentFragment();
+
+    rowsToRender.forEach(f => {
       const tr = document.createElement("tr");
       const firTag = f.in_fir_indonesia ? `<span style="color:#fdba74; font-weight:600;">${f.fir_name || 'FIR INDO'}</span>` : "International";
 
@@ -1208,12 +1308,14 @@
       `;
 
       tr.addEventListener("click", () => {
-        document.getElementById("telemetryDrawer").classList.remove("open");
+        drawer.classList.remove("open");
         selectTarget(f, true);
       });
 
-      tbody.appendChild(tr);
+      frag.appendChild(tr);
     });
+
+    tbody.appendChild(frag);
   }
 
   // Export to CSV
@@ -1443,6 +1545,7 @@
     const drawer = document.getElementById("telemetryDrawer");
     document.getElementById("btnOpenTable").addEventListener("click", () => {
       drawer.classList.add("open");
+      renderTelemetryTable();
     });
     document.getElementById("btnCloseDrawer").addEventListener("click", () => {
       drawer.classList.remove("open");
@@ -1510,6 +1613,11 @@
     updateFlightsByMode();
     updateCountryDropdown(allFlights);
     applyFilters();
+
+    // If switching to commercial/all and we only fetched military-only so far, fetch all flights now
+    if ((mode === 'commercial' || mode === 'all') && !window.__skyguardHasAllFlights) {
+      fetchFlights(false);
+    }
   }
 
   // =========================================================================
