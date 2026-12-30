@@ -2744,8 +2744,19 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
             return
 
         elif path == "/favicon.ico":
-            self.send_response(204)
-            self.end_headers()
+            fav_path = os.path.join(STATIC_DIR, "favicon.svg")
+            if os.path.exists(fav_path):
+                with open(fav_path, "rb") as f:
+                    data = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/svg+xml")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.end_headers()
+                self.wfile.write(data)
+            else:
+                self.send_response(204)
+                self.end_headers()
             return
 
         # Serve static files
