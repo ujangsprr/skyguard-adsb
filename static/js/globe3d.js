@@ -50,11 +50,11 @@
   const DEFAULT_ZOOM = 2.25;
 
   /**
-   * Draws crisp 2D-matched aircraft / helicopter icons with a subtle soft floating shadow
-   * so they keep the exact 2D aesthetic while feeling lightly elevated over the 3D globe.
+   * Renders the exact 2D aerodynamic SVG silhouette from AircraftIcons.SVG_PATHS
+   * onto a crisp high-DPI canvas with a subtle floating shadow for the 3D Globe.
    */
-  function makeAircraftIconCanvas(fillColor, strokeColor, isHelo = false, isSelected = false) {
-    const size = 64;
+  function makeSvgPathIconCanvas(svgPathStr, fillColor, strokeColor, isSelected = false, isCritical = false) {
+    const size = 72;
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
@@ -62,82 +62,74 @@
     const cx = size / 2;
     const cy = size / 2;
 
-    if (isSelected) {
+    if (isCritical) {
       ctx.beginPath();
-      ctx.arc(cx, cy, 24, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(250, 204, 21, 0.2)";
+      ctx.arc(cx, cy, 29, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(239, 68, 68, 0.22)";
+      ctx.fill();
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    } else if (isSelected) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 29, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(250, 204, 21, 0.22)";
       ctx.fill();
       ctx.strokeStyle = "#facc15";
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.4;
       ctx.stroke();
     }
 
-    function traceJet(c) {
-      c.beginPath();
-      c.moveTo(0, -20);
-      c.lineTo(3.6, -7.5);
-      c.lineTo(20, 2.5);
-      c.lineTo(20, 6.2);
-      c.lineTo(3.6, 2.5);
-      c.lineTo(3, 13.5);
-      c.lineTo(9, 18);
-      c.lineTo(9, 20.5);
-      c.lineTo(0, 18);
-      c.lineTo(-9, 20.5);
-      c.lineTo(-9, 18);
-      c.lineTo(-3, 13.5);
-      c.lineTo(-3.6, 2.5);
-      c.lineTo(-20, 6.2);
-      c.lineTo(-20, 2.5);
-      c.lineTo(-3.6, -7.5);
-      c.closePath();
-    }
+    // Scale 24x24 SVG viewBox cleanly into 48x48 centered inside 72x72 canvas
+    const scale = 2.05;
+    const offset = (size - 24 * scale) / 2;
 
     ctx.save();
-    ctx.translate(cx, cy);
-    // Subtle soft elevation shadow (light 3D nuance without looking heavy)
-    ctx.shadowColor = "rgba(2, 6, 23, 0.45)";
+    ctx.translate(offset, offset);
+    ctx.scale(scale, scale);
+
+    ctx.shadowColor = "rgba(2, 6, 23, 0.5)";
     ctx.shadowBlur = 4;
     ctx.shadowOffsetX = 1.5;
     ctx.shadowOffsetY = 2.5;
 
+    const p2d = new Path2D(svgPathStr);
     ctx.fillStyle = fillColor;
+    ctx.fill(p2d);
+
+    ctx.shadowColor = "transparent";
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = 0.75;
     ctx.lineJoin = "round";
-
-    if (isHelo) {
-      ctx.beginPath();
-      ctx.ellipse(0, 1.5, 5.2, 10.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, 12);
-      ctx.lineTo(0, 20.5);
-      ctx.moveTo(-4.5, 19.5);
-      ctx.lineTo(4.5, 19.5);
-      ctx.stroke();
-
-      ctx.shadowColor = "transparent";
-      ctx.strokeStyle = "rgba(248, 250, 252, 0.85)";
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-14, -10.5);
-      ctx.lineTo(14, 10.5);
-      ctx.moveTo(14, -10.5);
-      ctx.lineTo(-14, 10.5);
-      ctx.stroke();
-    } else {
-      traceJet(ctx);
-      ctx.fill();
-      ctx.shadowColor = "transparent";
-      ctx.stroke();
-    }
-
+    ctx.stroke(p2d);
     ctx.restore();
 
     const imgData = ctx.getImageData(0, 0, size, size);
     return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
+  }
+
+  function registerAll2DIcons() {
+    if (!globeMap) return;
+    const paths = (typeof AircraftIcons !== "undefined" && AircraftIcons.SVG_PATHS) ? AircraftIcons.SVG_PATHS : null;
+    const colors = (typeof AircraftIcons !== "undefined" && AircraftIcons.CATEGORY_COLORS) ? AircraftIcons.CATEGORY_COLORS : {};
+    if (!paths) return;
+
+    Object.keys(paths).forEach((cat) => {
+      const svgPath = paths[cat];
+      const baseColor = colors[cat] || "#38bdf8";
+      const variants = [
+        [`sg-${cat}`, baseColor, "#0f172a", false, false],
+        [`sg-${cat}-sel`, "#facc15", "#0f172a", true, false],
+        [`sg-${cat}-crit`, "#ef4444", "#ffffff", false, true]
+      ];
+      variants.forEach(([name, fill, stroke, isSel, isCrit]) => {
+        try {
+          if (!globeMap.hasImage(name)) {
+            globeMap.addImage(name, makeSvgPathIconCanvas(svgPath, fill, stroke, isSel, isCrit), { pixelRatio: 2 });
+          }
+        } catch (e) {}
+      });
+    });
   }
 
   function buildStyle(basemapKey) {
@@ -189,25 +181,25 @@
   }
 
   function buildFlightsGeoJson(flights, selectedIcao) {
+    const paths = (typeof AircraftIcons !== "undefined" && AircraftIcons.SVG_PATHS) ? AircraftIcons.SVG_PATHS : {};
+    const colors = (typeof AircraftIcons !== "undefined" && AircraftIcons.CATEGORY_COLORS) ? AircraftIcons.CATEGORY_COLORS : {};
     const features = [];
     for (let i = 0; i < flights.length; i++) {
       const f = flights[i];
       if (!Number.isFinite(f.lat) || !Number.isFinite(f.lon)) continue;
       const isSelected = selectedIcao && f.icao24 === selectedIcao;
-      const cat = (f.category || "").toLowerCase();
-      const isHelo = cat.includes("helo") || cat.includes("helicopter") || cat.includes("rotor") || cat.includes("drone");
+      const isCritical = !!(f.is_emergency || f.max_severity === "critical");
+      const rawCat = f.category || (f.is_military ? "military_general" : "airline");
+      const cat = paths[rawCat] ? rawCat : (f.is_military ? "military_general" : "airline");
       const altFt = f.alt_ft != null ? Math.max(0, Math.round(f.alt_ft)) : 0;
 
-      let icon = "sg-com";
-      let color = "#38bdf8";
+      let icon = `sg-${cat}`;
+      let color = colors[cat] || (f.is_military ? "#f87171" : "#38bdf8");
       if (isSelected) {
-        icon = "sg-selected";
+        icon = `sg-${cat}-sel`;
         color = "#facc15";
-      } else if (isHelo) {
-        icon = "sg-helo";
-        color = "#c084fc";
-      } else if (f.is_military) {
-        icon = "sg-mil";
+      } else if (isCritical) {
+        icon = `sg-${cat}-crit`;
         color = "#ef4444";
       }
 
@@ -223,7 +215,7 @@
           heading: Number.isFinite(f.heading) ? f.heading : 0,
           icon: icon,
           color: color,
-          sortKey: isSelected ? 10 : (f.is_military ? 5 : 1)
+          sortKey: isSelected ? 10 : (isCritical ? 8 : (f.is_military ? 5 : 1))
         }
       });
     }
@@ -329,20 +321,8 @@
     if (!globeMap) return;
     isStyleReady = true;
 
-    // Register 2D-matched aircraft sprites with subtle elevation shadow
-    const icons = [
-      ["sg-mil", makeAircraftIconCanvas("#ef4444", "#ffffff", false, false)],
-      ["sg-com", makeAircraftIconCanvas("#38bdf8", "#0c4a6e", false, false)],
-      ["sg-helo", makeAircraftIconCanvas("#c084fc", "#ffffff", true, false)],
-      ["sg-selected", makeAircraftIconCanvas("#facc15", "#713f12", false, true)]
-    ];
-    icons.forEach(([name, img]) => {
-      try {
-        if (!globeMap.hasImage(name)) {
-          globeMap.addImage(name, img, { pixelRatio: 2 });
-        }
-      } catch (e) {}
-    });
+    // Register exact 2D aerodynamic SVG icons for all 17 aircraft categories
+    registerAll2DIcons();
 
     // 1. Refined FIR Indonesia Airspace (whisper-light tint + soft glow + crisp dashed border)
     const firVis = pendingState.firVisible ? "visible" : "none";
