@@ -658,14 +658,19 @@ class PushbuildMilitarySource:
 class AdsbLolSource:
     """
     Open Community ADS-B Data Source (api.adsb.lol - No API key required).
-    Fetches:
-      - /v2/mil: Global military aircraft feed
-      - /v2/point/...: Full Indonesian archipelago coverage (10 overlapping 250nm zones
-        from Aceh/Sumatera, Jawa/Bali, Kalimantan, Sulawesi, Maluku to Papua)
+    Ingests ALL raw feeds exposed by api.adsb.lol in parallel:
+      - Global feeds: /v2/mil (military), /v2/ladd (restricted/govt), /v2/pia (privacy)
+      - Regional 250nm feeds: 12 overlapping zones covering all of Indonesia + adjacent FIR corridors
+    Raw aircraft are deduplicated by ICAO hex before downstream OpenSky-equivalent filtering.
     """
-    MIL_URL = "https://api.adsb.lol/v2/mil"
-    INDONESIA_POINTS = (
+    GLOBAL_FEEDS = (
+        ("mil", "https://api.adsb.lol/v2/mil"),
+        ("ladd", "https://api.adsb.lol/v2/ladd"),
+        ("pia", "https://api.adsb.lol/v2/pia"),
+    )
+    REGIONAL_POINTS = (
         ("Sumatera-Utara", "https://api.adsb.lol/v2/point/3.6/98.7/250"),
+        ("Malaka-KL", "https://api.adsb.lol/v2/point/4.5/101.0/250"),
         ("Sumatera-Selatan", "https://api.adsb.lol/v2/point/-1.6/103.6/250"),
         ("Jakarta-Jabar", "https://api.adsb.lol/v2/point/-6.2/106.8/250"),
         ("Jatim-Bali", "https://api.adsb.lol/v2/point/-8.1/114.4/250"),
@@ -675,14 +680,17 @@ class AdsbLolSource:
         ("Sulut-Malut", "https://api.adsb.lol/v2/point/1.5/125.0/250"),
         ("Maluku-PapuaBarat", "https://api.adsb.lol/v2/point/-3.5/131.5/250"),
         ("Papua-Timur", "https://api.adsb.lol/v2/point/-4.2/138.5/250"),
+        ("TimorSea-Darwin", "https://api.adsb.lol/v2/point/-12.4/130.8/250"),
     )
     POLL_INTERVAL_SECONDS = 45
 
     def __init__(self):
+        self.cached_raw_items = []
         self.cached_mil_items = []
         self.cached_indo_items = []
         self.last_fetch_time = 0
         self.last_error = None
+        self.last_raw_count = 0
         self.last_mil_count = 0
         self.last_indo_count = 0
         self.lock = threading.Lock()
@@ -698,8 +706,15 @@ class AdsbLolSource:
         with urllib.request.urlopen(req, timeout=12, context=_SSL_CTX) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
+    @staticmethod
+    def _has_position(ac):
+        if ac.get("lat") is not None and ac.get("lon") is not None:
+            return True
+        lp = ac.get("lastPosition")
+        return isinstance(lp, dict) and lp.get("lat") is not None and lp.get("lon") is not None
+
     def fetch_aircraft(self, force=False):
-        """Fetch military + full Indonesia archipelago aircraft from api.adsb.lol in parallel."""
+        """Fetch ALL raw aircraft from api.adsb.lol (global mil/ladd/pia + 12 regional 250nm zones)."""
         import concurrent.futures
 
         with self.lock:
@@ -708,44 +723,53 @@ class AdsbLolSource:
                 return self.cached_mil_items, self.cached_indo_items
 
             errors = []
-            mil_items = self.cached_mil_items
-            indo_by_hex = {}
-            indo_ok = False
+            raw_by_hex = {}
+            mil_by_hex = {}
+            regional_by_hex = {}
+            any_ok = False
 
-            def _fetch_one(tag, url):
-                return tag, self._get_json(url)
+            def _fetch_one(kind, tag, url):
+                return kind, tag, self._get_json(url)
 
-            tasks = [("__MIL__", self.MIL_URL)] + list(self.INDONESIA_POINTS)
+            tasks = [("global", tag, url) for tag, url in self.GLOBAL_FEEDS] + \
+                    [("regional", tag, url) for tag, url in self.REGIONAL_POINTS]
+
             with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
-                fut_map = {ex.submit(_fetch_one, tag, url): tag for tag, url in tasks}
+                fut_map = {ex.submit(_fetch_one, kind, tag, url): (kind, tag) for kind, tag, url in tasks}
                 for fut in concurrent.futures.as_completed(fut_map):
-                    tag = fut_map[fut]
+                    kind, tag = fut_map[fut]
                     try:
-                        _, payload = fut.result()
+                        _, _, payload = fut.result()
                         acs = payload.get("ac", []) if isinstance(payload, dict) else []
-                        if tag == "__MIL__":
-                            mil_items = acs
-                            self.cached_mil_items = mil_items
-                            self.last_mil_count = len(mil_items)
-                        else:
-                            indo_ok = True
-                            for ac in acs:
-                                h = str(ac.get("hex") or "").strip().lower()
-                                if h:
-                                    indo_by_hex[h] = ac
+                        any_ok = True
+                        for ac in acs:
+                            h = str(ac.get("hex") or "").strip().lower()
+                            if not h:
+                                continue
+                            existing = raw_by_hex.get(h)
+                            if existing is None or (self._has_position(ac) and not self._has_position(existing)):
+                                raw_by_hex[h] = ac
+                            if kind == "global" and tag == "mil":
+                                mil_by_hex[h] = raw_by_hex[h]
+                            elif kind == "regional" or (kind == "global" and tag in ("ladd", "pia")):
+                                regional_by_hex[h] = raw_by_hex[h]
                     except Exception as e:
                         errors.append(f"{tag}: {e}")
 
-            if indo_ok:
-                self.cached_indo_items = list(indo_by_hex.values())
+            if any_ok:
+                self.cached_raw_items = list(raw_by_hex.values())
+                self.cached_mil_items = list(mil_by_hex.values())
+                self.cached_indo_items = [ac for h, ac in regional_by_hex.items() if h not in mil_by_hex]
+                self.last_raw_count = len(self.cached_raw_items)
+                self.last_mil_count = len(self.cached_mil_items)
                 self.last_indo_count = len(self.cached_indo_items)
 
             self.last_fetch_time = now
             self.last_error = "; ".join(errors) if errors else None
             if errors:
-                print(f"[ADSB.LOL WARN] Partial/error ({self.last_error}). Mil: {self.last_mil_count}, Indo: {self.last_indo_count}")
+                print(f"[ADSB.LOL WARN] Partial/error ({self.last_error}). Raw: {self.last_raw_count} (Mil: {self.last_mil_count}, Other: {self.last_indo_count})")
             else:
-                print(f"[ADSB.LOL] Fetched {self.last_mil_count} military + {self.last_indo_count} full-Indonesia aircraft (10 zones).")
+                print(f"[ADSB.LOL] Ingested {self.last_raw_count} raw aircraft (Mil: {self.last_mil_count}, LADD/PIA/Regional: {self.last_indo_count}).")
             return self.cached_mil_items, self.cached_indo_items
 
 
@@ -1616,37 +1640,37 @@ class MilitaryFlightService:
         return added, merged, len(raw_items)
 
     def _merge_adsblol(self, mil_flights, com_flights, country_counts, cat_counts, com_cat_counts, now, force_adsblol=False):
-        """Merge ADSB.lol (/v2/mil + Indonesian regional points) into Military and Commercial lists."""
-        mil_items, indo_items = self.adsblol.fetch_aircraft(force=force_adsblol)
+        """Ingest ALL raw ADSB.lol aircraft, then classify/filter identically to OpenSky (Military vs Commercial)."""
+        mil_items, other_items = self.adsblol.fetch_aircraft(force=force_adsblol)
         mil_added, mil_merged = self._merge_external_list(
             mil_items, mil_flights, country_counts, cat_counts, now, source_tag="adsb.lol", force_military=True
         )
 
-        # Split regional Indonesia items into military vs commercial
+        # Apply OpenSky-equivalent Military vs Commercial classification to all remaining raw ADSB.lol items
         mil_icaos = {f["icao24"].lower() for f in mil_flights}
-        regional_com = []
-        regional_mil = []
-        for item in indo_items:
+        classified_com = []
+        classified_mil = []
+        for item in other_items:
             h = str(item.get("hex") or "").strip().lower()
             if not h:
                 continue
             db_flags = int(item.get("dbFlags") or 0) if str(item.get("dbFlags") or "").isdigit() else 0
             if h in mil_icaos or h in self.mil_db or (db_flags & 1):
-                regional_mil.append(item)
+                classified_mil.append(item)
             else:
-                regional_com.append(item)
+                classified_com.append(item)
 
-        if regional_mil:
+        if classified_mil:
             r_add, r_mrg = self._merge_external_list(
-                regional_mil, mil_flights, country_counts, cat_counts, now, source_tag="adsb.lol", force_military=True
+                classified_mil, mil_flights, country_counts, cat_counts, now, source_tag="adsb.lol", force_military=True
             )
             mil_added += r_add
             mil_merged += r_mrg
 
         com_added, _ = self._merge_external_list(
-            regional_com, com_flights, None, com_cat_counts, now, source_tag="adsb.lol", force_military=False
+            classified_com, com_flights, None, com_cat_counts, now, source_tag="adsb.lol", force_military=False
         )
-        return mil_added, mil_merged, len(mil_items), len(indo_items), com_added
+        return mil_added, mil_merged, len(mil_items), len(other_items), com_added
 
     def refresh_pushbuild_only(self, force=True):
         """Force refresh secondary sources (Pushbuild + ADSB.lol) and merge into cached flights."""
