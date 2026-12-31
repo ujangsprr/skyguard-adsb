@@ -685,6 +685,10 @@
     if (src) src.setData(buildTrailGeoJson(pendingState.trailCoords));
   }
 
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
   function flyTo(lat, lon, zoom = 4.2, pitch = 0) {
     if (!globeMap || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
     globeMap.flyTo({
@@ -693,7 +697,8 @@
       pitch: pitch,
       bearing: 0,
       padding: GLOBE_PADDING,
-      duration: 900,
+      duration: 750,
+      easing: easeOutCubic,
       essential: true
     });
   }
@@ -706,7 +711,8 @@
       pitch: 0,
       bearing: 0,
       padding: GLOBE_PADDING,
-      duration: 850,
+      duration: 750,
+      easing: easeOutCubic,
       essential: true
     });
   }

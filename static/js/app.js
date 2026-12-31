@@ -217,24 +217,21 @@
     return { start, finish, error };
   })();
 
-  function refreshMapLayout(panCenter = false) {
-    window.requestAnimationFrame(() => map?.invalidateSize({ pan: panCenter }));
-    // The sidebar width animates for 250 ms. Recalculate again once it has
-    // reached its final size; otherwise Leaflet can retain the old canvas
-    // width and leave an empty strip after minimizing.
-    window.clearTimeout(mapLayoutTimer);
-    mapLayoutTimer = window.setTimeout(() => {
-      map?.invalidateSize({ pan: panCenter });
+  let mapResizeRaf = null;
+  function refreshMapLayout(panCenter = true) {
+    if (mapResizeRaf) window.cancelAnimationFrame(mapResizeRaf);
+    const startTs = performance.now();
+    // Run smooth 60fps invalidateSize/resize throughout the 300ms panel slide transition
+    function step(ts) {
+      map?.invalidateSize({ animate: false, pan: panCenter });
       window.SkyGuardGlobe3D?.resize();
-      const activeRegion = document.querySelector(".nav-pill-btn.active")?.dataset?.region;
-      if (panCenter && activeRegion === "fir_indonesia" && !selectedIcao) {
-        if (currentMapView === "3d") {
-          window.SkyGuardGlobe3D?.fitIndonesia();
-        } else {
-          fitIndonesiaBounds(true);
-        }
+      if (ts - startTs < 320) {
+        mapResizeRaf = window.requestAnimationFrame(step);
+      } else {
+        mapResizeRaf = null;
       }
-    }, 280);
+    }
+    mapResizeRaf = window.requestAnimationFrame(step);
   }
 
   // Active filters
@@ -344,7 +341,8 @@
       paddingBottomRight: [64, 76],
       maxZoom: 5.5,
       animate: animate,
-      duration: animate ? 0.85 : 0
+      duration: animate ? 0.65 : 0,
+      easeLinearity: 0.22
     });
   }
 
@@ -356,8 +354,33 @@
       zoomSnap: 0.25,
       zoomDelta: 0.5,
       zoomControl: true,
-      attributionControl: false
+      attributionControl: false,
+      zoomAnimation: true,
+      fadeAnimation: true,
+      markerZoomAnimation: true,
+      inertia: true,
+      inertiaDeceleration: 2400,
+      easeLinearity: 0.2,
+      wheelDebounceTime: 35,
+      wheelPxPerZoomLevel: 95
     });
+
+    // Keep 2D & 3D map canvases synced cleanly on any window/container resize
+    if (typeof ResizeObserver !== "undefined") {
+      const vp = document.querySelector(".main-viewport");
+      if (vp) {
+        let roRaf = null;
+        const ro = new ResizeObserver(() => {
+          if (roRaf) return;
+          roRaf = window.requestAnimationFrame(() => {
+            roRaf = null;
+            map?.invalidateSize({ animate: false, pan: true });
+            window.SkyGuardGlobe3D?.resize();
+          });
+        });
+        ro.observe(vp);
+      }
+    }
 
     // Zoom-aware label decluttering: show all callsign+logo badges only when zoomed in (>= 6.5)
     function syncMapZoomClass() {
