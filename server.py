@@ -2725,8 +2725,8 @@ class IndonesianNewsService:
         self.cache_ttl = 600  # 10 minutes cache
         self.lock = threading.Lock()
 
-    def _resolve_google_news_url(self, url):
-        """Resolve a news.google.com/rss/articles/... redirect link to the original publisher URL."""
+    def _resolve_google_news_url(self, url, region="id"):
+        """Resolve a news.google.com/rss/articles/... redirect link directly to the original publisher URL (ID & International)."""
         if not url or "news.google.com" not in url:
             return url
 
@@ -2738,7 +2738,7 @@ class IndonesianNewsService:
         import base64
         import re
 
-        m = re.search(r"/articles/([^?]+)", url)
+        m = re.search(r"/(?:articles|read)/([^?]+)", url)
         if not m:
             return url
         tok = m.group(1)
@@ -2757,12 +2757,23 @@ class IndonesianNewsService:
         except Exception:
             pass
 
-        # Modern path: Google News DotsSplashUi batchexecute (Fbv4je) with 1 retry
-        for attempt in range(2):
+        # Choose locale matching region first, with automatic fallback to alternate edition
+        locales = (
+            [("en-US", "US", "US:en"), ("id", "ID", "ID:id")]
+            if region == "intl"
+            else [("id", "ID", "ID:id"), ("en-US", "US", "US:en")]
+        )
+
+        # Modern path: Google News DotsSplashUi batchexecute (Fbv4je)
+        for attempt, (hl, gl, ceid) in enumerate(locales):
             try:
+                page_prefix = "rss/articles" if attempt == 0 else "articles"
                 req_page = urllib.request.Request(
-                    f"https://news.google.com/articles/{tok}",
-                    headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
+                    f"https://news.google.com/{page_prefix}/{tok}?hl={hl}&gl={gl}&ceid={urllib.parse.quote(ceid)}",
+                    headers={
+                        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                        "Accept-Language": "en-US,en;q=0.9" if hl == "en-US" else "id-ID,id;q=0.9,en-US;q=0.8",
+                    }
                 )
                 with urllib.request.urlopen(req_page, timeout=8, context=_SSL_CTX) as resp:
                     art_page = resp.read().decode("utf-8", "ignore")
@@ -2772,7 +2783,7 @@ class IndonesianNewsService:
                     inner = json.dumps([
                         "garturlreq",
                         [
-                            ["X", "X", ["X", "X"], None, None, 1, 1, "ID:id", None, 1, None, None, None, None, None, 0, 1],
+                            ["X", "X", ["X", "X"], None, None, 1, 1, ceid, None, 1, None, None, None, None, None, 0, 1],
                             "X", "X", 1, [1, 1, 1], 1, 1, None, 0, 0, None, 0
                         ],
                         tok, int(ts.group(1)), sg.group(1)
@@ -2784,7 +2795,7 @@ class IndonesianNewsService:
                         data=body,
                         headers={
                             "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-                            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+                            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
                         }
                     )
                     with urllib.request.urlopen(req_rpc, timeout=8, context=_SSL_CTX) as resp_rpc:
@@ -2799,7 +2810,7 @@ class IndonesianNewsService:
                         return resolved
             except Exception:
                 if attempt == 0:
-                    time.sleep(0.25)
+                    time.sleep(0.2)
                     continue
                 break
 
@@ -2977,8 +2988,8 @@ class IndonesianNewsService:
 
         # Resolve Google News redirect links on the current page to direct publisher URLs in parallel
         if sliced:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-                fut_map = {ex.submit(self._resolve_google_news_url, a.get("url", "")): a for a in sliced}
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+                fut_map = {ex.submit(self._resolve_google_news_url, a.get("url", ""), region): a for a in sliced}
                 for fut in concurrent.futures.as_completed(fut_map):
                     art = fut_map[fut]
                     try:
@@ -3078,12 +3089,12 @@ class IndonesianNewsService:
             }
         }
 
-    def _extract_article_body(self, url):
+    def _extract_article_body(self, url, region="id"):
         """Fetch publisher article HTML and extract clean summary & readable paragraphs."""
         import html
         import re
 
-        resolved = self._resolve_google_news_url(url)
+        resolved = self._resolve_google_news_url(url, region=region)
         if not resolved or "news.google.com" in resolved:
             return {"url": resolved or url, "summary": "", "paragraphs": []}
 
@@ -3175,10 +3186,11 @@ class IndonesianNewsService:
                             return cached_data
 
         target_url = (cached_art.get("url") if cached_art else None) or url or ""
+        art_region = (cached_art.get("region") if cached_art else None) or ("intl" if str(article_id or "").startswith("rss-intl-") else "id")
         extracted = {"url": target_url, "summary": "", "paragraphs": []}
         if target_url:
             try:
-                extracted = self._extract_article_body(target_url)
+                extracted = self._extract_article_body(target_url, region=art_region)
             except Exception as e:
                 print(f"[NEWS DETAIL WARN] Failed extracting body from {target_url[:70]}: {e}")
 
