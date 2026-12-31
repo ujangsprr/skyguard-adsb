@@ -1164,54 +1164,73 @@ class MilitaryFlightService:
         return True
 
     def fetch_from_opensky(self):
-        """Centralized Ingestor: Called strictly by background poller to ensure 1-door access."""
+        """Centralized Multi-Source Ingestor: Fetches OpenSky (when quota allows) + always merges Pushbuild, ADSB.lol & Feniks/FR24."""
         with self.lock:
             now = time.time()
-            if not self._check_and_increment_quota():
-                return self.cached_flights, self.cached_stats
+            t0 = time.time()
+            states = []
+            server_time = int(now)
+            opensky_ok = False
 
-            token = self.auth.get_token()
-            headers = {
-                "User-Agent": "SkyGuard-Military-Radar/1.0",
-                "Accept-Encoding": "gzip, deflate"
-            }
-            if token:
-                headers["Authorization"] = f"Bearer {token}"
+            if self._check_and_increment_quota():
+                token = self.auth.get_token()
+                headers = {
+                    "User-Agent": "SkyGuard-Military-Radar/1.0",
+                    "Accept-Encoding": "gzip, deflate"
+                }
+                if token:
+                    headers["Authorization"] = f"Bearer {token}"
 
-            url = "https://opensky-network.org/api/states/all"
-            req = urllib.request.Request(url, headers=headers)
+                url = "https://opensky-network.org/api/states/all"
+                req = urllib.request.Request(url, headers=headers)
+
+                try:
+                    with urllib.request.urlopen(req, timeout=30, context=_SSL_CTX) as resp:
+                        raw_bytes = resp.read()
+                        encoding = resp.info().get("Content-Encoding", "").lower()
+
+                        rem_hdr = resp.info().get("X-Rate-Limit-Remaining")
+                        if rem_hdr is not None:
+                            try:
+                                opensky_rem = int(rem_hdr)
+                                self.opensky_remaining = opensky_rem
+                                self.opensky_returned_header = True
+                                self.daily_requests_count = max(0, DAILY_QUOTA_LIMIT - opensky_rem)
+                            except (ValueError, TypeError):
+                                pass
+
+                        if encoding == "gzip":
+                            raw_text = gzip.decompress(raw_bytes).decode("utf-8")
+                        elif encoding == "deflate":
+                            import zlib
+                            raw_text = zlib.decompress(raw_bytes).decode("utf-8")
+                        else:
+                            raw_text = raw_bytes.decode("utf-8")
+
+                        raw_data = json.loads(raw_text)
+                        states = raw_data.get("states", [])
+                        server_time = raw_data.get("time", int(now))
+                        opensky_ok = True
+
+                except urllib.error.HTTPError as e:
+                    is_429 = (e.code == 429)
+                    retry_after = 180
+                    try:
+                        retry_hdr = e.headers.get("X-Rate-Limit-Retry-After-Seconds") or e.headers.get("Retry-After")
+                        if retry_hdr:
+                            retry_after = max(30, int(retry_hdr))
+                    except Exception:
+                        pass
+
+                    if is_429:
+                        self.rate_limited_until = now + retry_after
+                        print(f"[API WARN 429] OpenSky rate limited ({retry_after}s). Continuing with Pushbuild + ADSB.lol + Feniks/FR24.")
+                    else:
+                        print(f"[API WARN] OpenSky HTTP {e.code} error: {e}. Continuing with secondary sources.")
+                except Exception as e:
+                    print(f"[API WARN] OpenSky fetch timeout/error ({e}). Continuing with secondary sources.")
 
             try:
-                t0 = time.time()
-                opensky_rem = None
-                with urllib.request.urlopen(req, timeout=35, context=_SSL_CTX) as resp:
-                    raw_bytes = resp.read()
-                    encoding = resp.info().get("Content-Encoding", "").lower()
-
-                    # Capture exact remaining credits directly from OpenSky response header!
-                    rem_hdr = resp.info().get("X-Rate-Limit-Remaining")
-                    if rem_hdr is not None:
-                        try:
-                            opensky_rem = int(rem_hdr)
-                            self.opensky_remaining = opensky_rem
-                            self.opensky_returned_header = True
-                            # Synchronize local counter with OpenSky server truth
-                            self.daily_requests_count = max(0, DAILY_QUOTA_LIMIT - opensky_rem)
-                        except (ValueError, TypeError):
-                            pass
-
-                    if encoding == "gzip":
-                        raw_text = gzip.decompress(raw_bytes).decode("utf-8")
-                    elif encoding == "deflate":
-                        import zlib
-                        raw_text = zlib.decompress(raw_bytes).decode("utf-8")
-                    else:
-                        raw_text = raw_bytes.decode("utf-8")
-
-                    raw_data = json.loads(raw_text)
-                    states = raw_data.get("states", [])
-                    server_time = raw_data.get("time", int(now))
-
                 mil_flights, com_flights, country_counts, cat_counts, com_cat_counts, emergency_count, fir_indo_count = \
                     self._process_states(states, server_time, now, include_commercial=True)
 
@@ -1403,41 +1422,13 @@ class MilitaryFlightService:
                     if old_icao not in active_icaos:
                         del self.trails[old_icao]
 
-                print(f"[INGESTOR 1-PINTU] Updated: {len(mil_flights)} mil + {len(com_flights)} com | Mode: {mode_tag} ({interval_s}s) | Quota: {self.daily_requests_count}/{DAILY_QUOTA_LIMIT} | WIB: {wib_str}")
+                print(f"[INGESTOR 1-PINTU] Updated: {len(mil_flights)} mil + {len(com_flights)} com (OpenSky={'OK' if opensky_ok else 'OFF'}, FR24={fn_total}) | Mode: {mode_tag} ({interval_s}s) | WIB: {timing_info['wib_time']}")
 
-                return self.cached_flights, self.cached_stats
-
-            except urllib.error.HTTPError as e:
-                is_429 = (e.code == 429)
-                retry_after = 180
-                try:
-                    retry_hdr = e.headers.get("X-Rate-Limit-Retry-After-Seconds") or e.headers.get("Retry-After")
-                    if retry_hdr:
-                        retry_after = max(30, int(retry_hdr))
-                except Exception:
-                    pass
-
-                if is_429:
-                    self.rate_limited_until = now + retry_after
-                    self.last_fetch_time = now + retry_after - CACHE_TTL_SECONDS
-                    if self.cached_stats and "quota" in self.cached_stats:
-                        self.cached_stats["quota"]["rate_limited"] = True
-                        self.cached_stats["quota"]["retry_after_s"] = retry_after
-                        self.cached_stats["quota"]["remaining"] = 0
-                    if self.cached_all_stats and "quota" in self.cached_all_stats:
-                        self.cached_all_stats["quota"]["rate_limited"] = True
-                        self.cached_all_stats["quota"]["retry_after_s"] = retry_after
-                        self.cached_all_stats["quota"]["remaining"] = 0
-                    print(f"[API WARN 429] OpenSky daily quota reached or rate limited. Backing off {retry_after}s. Serving cached data smoothly.")
-                else:
-                    self.last_fetch_time = now - CACHE_TTL_SECONDS + 20
-                    print(f"[API WARN] OpenSky HTTP {e.code} error: {e}. Serving cached data.")
                 return self.cached_flights, self.cached_stats
 
             except Exception as e:
-                # Set backoff so server doesn't freeze or hammer OpenSky on consecutive polls
                 self.last_fetch_time = now - CACHE_TTL_SECONDS + 20
-                print(f"[API WARN] OpenSky fetch timeout/error ({e}). Serving cached data.")
+                print(f"[INGESTOR ERROR] Unexpected merge error ({e}). Serving cached data.")
                 return self.cached_flights, self.cached_stats
 
     def fetch_live_flights(self, force=False):
@@ -1880,7 +1871,7 @@ class MilitaryFlightService:
 
             in_fir_indo, fir_name = self.fir_checker.check_point(lat, lon)
             country = str(item.get("military_country") or "").strip() or ("Indonesia" if reg.startswith("PK-") or in_fir_indo else "International")
-            detections, max_sev, emg_type = detect_flight_anomalies(
+            detections, max_sev, is_emg, emg_type = detect_flight_anomalies(
                 squawk=squawk, vert_rate_fpm=vrate, speed_kts=spd_kts, alt_ft=alt_ft,
                 on_ground=on_ground, spi=False, callsign=cs, is_military=is_mil,
                 country=country, in_fir_indo=in_fir_indo
@@ -1918,7 +1909,7 @@ class MilitaryFlightService:
                 "has_detection": len(detections) > 0,
                 "detections": detections,
                 "max_severity": max_sev,
-                "is_emergency": emg_type is not None,
+                "is_emergency": is_emg,
                 "emergency_type": emg_type,
                 "data_source": "fr24"
             }
