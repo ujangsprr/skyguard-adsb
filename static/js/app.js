@@ -2161,6 +2161,17 @@
   }
   window.addEventListener("pointerdown", requestBrowserNotifOnce, { once: true });
 
+  function getFlightDisplayId(f) {
+    const cs = (f.callsign || "").trim();
+    const invalidCs = !cs || cs.toUpperCase() === "NO CALL" || cs.toUpperCase() === "N/A" || cs.toUpperCase() === "UNKNOWN";
+    if (!invalidCs) return { id: cs, hasCallsign: true };
+    const reg = (f.registration || "").trim();
+    if (reg && reg.toUpperCase() !== "N/A") return { id: reg, hasCallsign: false };
+    const tc = (f.type_code || "").trim();
+    if (tc && tc.toUpperCase() !== "N/A") return { id: tc, hasCallsign: false };
+    return { id: (f.icao24 || "UNKNOWN").toUpperCase(), hasCallsign: false };
+  }
+
   function renderPersistentForeignMilAlert(activeList) {
     const stack = document.getElementById("firAlertToastStack");
     if (!stack) return;
@@ -2173,33 +2184,50 @@
 
     stack.style.display = "flex";
     const isMin = foreignMilFirState.minimized;
-    const rowsHtml = activeList.slice(0, 6).map((f) => {
-      const cs = f.callsign && f.callsign !== "NO CALL" ? f.callsign : f.icao24;
-      const country = f.country || "Asing";
-      const firShort = (f.fir_name || "FIR ID").replace(/FIR\s*/i, "");
-      const altK = f.alt_ft != null ? `${Math.round(f.alt_ft / 1000)}k ft` : "N/A";
+    const rowsHtml = activeList.slice(0, 8).map((f) => {
+      const { id: primaryId, hasCallsign } = getFlightDisplayId(f);
+      const country = f.country && f.country !== "Unknown" ? f.country : "Asing";
+      const firName = f.fir_name || "FIR Indonesia";
+      const srcLabel = (f.data_source || "ADSB").toUpperCase();
+      const modelTxt = (f.desc || f.operator || f.type_code || "Military Aircraft").trim();
+      const altTxt = f.alt_ft != null ? `${Math.round(f.alt_ft).toLocaleString()} ft` : "—";
+      const spdTxt = f.speed_kts != null ? `${Math.round(f.speed_kts)} kts` : "—";
+      const hdgTxt = f.heading != null ? `${Math.round(f.heading)}°` : "—";
+      const noCsTag = !hasCallsign ? `<span class="fir-row-nocs">NO CS</span>` : "";
+
       return `
-        <button class="fir-alert-row" data-icao="${escapeHtml(f.icao24)}" title="Klik untuk melacak ${escapeHtml(cs)} (${escapeHtml(country)})">
-          <div class="fir-row-left">
-            <span class="fir-row-cs">${escapeHtml(cs)}</span>
-            <span class="fir-row-country">${escapeHtml(country)}</span>
+        <div class="fir-alert-row" role="button" tabindex="0" data-icao="${escapeHtml(f.icao24)}" title="Klik untuk melacak ${escapeHtml(primaryId)} (${escapeHtml(country)})">
+          <div class="fir-row-top">
+            <div class="fir-row-idgroup">
+              <span class="fir-row-cs">${escapeHtml(primaryId)}</span>
+              ${noCsTag}
+              <span class="fir-row-country">${escapeHtml(country)}</span>
+              <span class="fir-row-src">${escapeHtml(srcLabel)}</span>
+            </div>
+            <span class="fir-row-track">Lacak ↗</span>
           </div>
-          <div class="fir-row-right">
-            <span class="fir-row-meta">${escapeHtml(firShort)} · ${escapeHtml(altK)}</span>
-            <span class="fir-row-go">↗</span>
+          <div class="fir-row-mid">
+            <span class="fir-row-model">${escapeHtml(modelTxt)}</span>
+            <span class="fir-row-fir">${escapeHtml(firName)}</span>
           </div>
-        </button>
+          <div class="fir-row-telemetry">
+            <span><strong>ALT</strong> ${escapeHtml(altTxt)}</span>
+            <span><strong>SPD</strong> ${escapeHtml(spdTxt)}</span>
+            <span><strong>HDG</strong> ${escapeHtml(hdgTxt)}</span>
+          </div>
+        </div>
       `;
     }).join("");
 
     stack.innerHTML = `
       <div class="fir-alert-card ${isMin ? "minimized" : ""}">
         <div class="fir-alert-bar" id="firAlertToggleBar" title="Klik untuk lipat / buka daftar">
-          <span class="fir-toast-badge">
+          <div class="fir-bar-left">
             <span class="fir-toast-dot"></span>
-            MILITER ASING DI FIR (${activeList.length})
-          </span>
-          <span class="fir-alert-caret">${isMin ? "▸" : "▾"}</span>
+            <span class="fir-toast-title">MILITER ASING · FIR ID</span>
+            <span class="fir-toast-count">${activeList.length} AKTIF</span>
+          </div>
+          <span class="fir-alert-caret" aria-hidden="true">${isMin ? "▴" : "▾"}</span>
         </div>
         <div class="fir-alert-list">${rowsHtml}</div>
       </div>
@@ -2210,14 +2238,24 @@
       renderPersistentForeignMilAlert(activeList);
     });
 
-    stack.querySelectorAll(".fir-alert-row").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
+    const handleRowSelect = (el) => {
+      const icao = el.dataset.icao;
+      const target = activeList.find(x => x.icao24 === icao)
+        || allFlightsAll.find(x => x.icao24 === icao)
+        || allFlightsRaw.find(x => x.icao24 === icao);
+      if (target) selectTarget(target, true);
+    };
+
+    stack.querySelectorAll(".fir-alert-row").forEach((row) => {
+      row.addEventListener("click", (e) => {
         e.stopPropagation();
-        const icao = btn.dataset.icao;
-        const target = activeList.find(x => x.icao24 === icao)
-          || allFlightsAll.find(x => x.icao24 === icao)
-          || allFlightsRaw.find(x => x.icao24 === icao);
-        if (target) selectTarget(target, true);
+        handleRowSelect(row);
+      });
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          handleRowSelect(row);
+        }
       });
     });
   }
@@ -2225,7 +2263,7 @@
   function sendBrowserForeignMilNotification(flight) {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     try {
-      const callsign = flight.callsign && flight.callsign !== "NO CALL" ? flight.callsign : flight.icao24;
+      const { id: callsign } = getFlightDisplayId(flight);
       const country = flight.country || "Asing";
       const firName = flight.fir_name || "FIR Indonesia";
       const altTxt = flight.alt_ft != null ? `${Math.round(flight.alt_ft).toLocaleString()} ft` : "N/A";
