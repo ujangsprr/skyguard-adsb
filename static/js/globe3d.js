@@ -108,21 +108,45 @@
     return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
   }
 
+  const ALT_BANDS = [
+    ["gnd", "#a8a29e"],
+    ["a1",  "#fef08a"], // < 5,000 ft (bright yellow)
+    ["a2",  "#facc15"], // 5k - 15k ft (vivid yellow)
+    ["a3",  "#f59e0b"], // 15k - 25k ft (amber)
+    ["a4",  "#f97316"], // 25k - 35k ft (orange)
+    ["a5",  "#ea580c"]  // > 35,000 ft (deep orange)
+  ];
+
+  function getAltBand(altFt, onGround) {
+    if (onGround) return ["gnd", "#a8a29e"];
+    if (altFt == null) return ["a2", "#facc15"];
+    if (altFt < 5000)  return ["a1", "#fef08a"];
+    if (altFt < 15000) return ["a2", "#facc15"];
+    if (altFt < 25000) return ["a3", "#f59e0b"];
+    if (altFt < 35000) return ["a4", "#f97316"];
+    return ["a5", "#ea580c"];
+  }
+
   function registerAll2DIcons() {
     if (!globeMap) return;
     const paths = (typeof AircraftIcons !== "undefined" && AircraftIcons.SVG_PATHS) ? AircraftIcons.SVG_PATHS : null;
-    const colors = (typeof AircraftIcons !== "undefined" && AircraftIcons.CATEGORY_COLORS) ? AircraftIcons.CATEGORY_COLORS : {};
     if (!paths) return;
 
     Object.keys(paths).forEach((cat) => {
       const svgPath = paths[cat];
-      const baseColor = colors[cat] || "#38bdf8";
-      const variants = [
-        [`sg-${cat}`, baseColor, "#0f172a", false, false],
-        [`sg-${cat}-sel`, "#facc15", "#0f172a", true, false],
+      ALT_BANDS.forEach(([band, fillCol]) => {
+        const name = `sg-${cat}-${band}`;
+        try {
+          if (!globeMap.hasImage(name)) {
+            globeMap.addImage(name, makeSvgPathIconCanvas(svgPath, fillCol, "#1c1917", false, false), { pixelRatio: 2 });
+          }
+        } catch (e) {}
+      });
+      const specials = [
+        [`sg-${cat}-sel`, "#fde047", "#1c1917", true, false],
         [`sg-${cat}-crit`, "#ef4444", "#ffffff", false, true]
       ];
-      variants.forEach(([name, fill, stroke, isSel, isCrit]) => {
+      specials.forEach(([name, fill, stroke, isSel, isCrit]) => {
         try {
           if (!globeMap.hasImage(name)) {
             globeMap.addImage(name, makeSvgPathIconCanvas(svgPath, fill, stroke, isSel, isCrit), { pixelRatio: 2 });
@@ -193,12 +217,13 @@
       const rawCat = f.category || (f.is_military ? "military_general" : "airline");
       const cat = paths[rawCat] ? rawCat : (f.is_military ? "military_general" : "airline");
       const altFt = f.alt_ft != null ? Math.max(0, Math.round(f.alt_ft)) : 0;
+      const [band, bandColor] = getAltBand(f.alt_ft, f.on_ground);
 
-      let icon = `sg-${cat}`;
-      let color = colors[cat] || (f.is_military ? "#f87171" : "#38bdf8");
+      let icon = `sg-${cat}-${band}`;
+      let color = bandColor;
       if (isSelected) {
         icon = `sg-${cat}-sel`;
-        color = "#facc15";
+        color = "#fde047";
       } else if (isCritical) {
         icon = `sg-${cat}-crit`;
         color = "#ef4444";

@@ -52,16 +52,17 @@ const AircraftIcons = (() => {
   };
 
   /**
-   * Get altitude color (altitude-based gradient — used for unknown military)
+   * Altitude-based Yellow -> Gold -> Amber -> Orange gradient
+   * Low altitude = bright yellow (#fef08a), high altitude = deep orange (#ea580c)
    */
   function getAltitudeColor(altFt, onGround) {
-    if (onGround) return "#9ca3af";
-    if (altFt === null || altFt === undefined) return "#38bdf8";
-    if (altFt < 5000)  return "#22c55e";
-    if (altFt < 15000) return "#06b6d4";
-    if (altFt < 25000) return "#3b82f6";
-    if (altFt < 35000) return "#f59e0b";
-    return "#ec4899";
+    if (onGround) return "#a8a29e";
+    if (altFt === null || altFt === undefined) return "#facc15";
+    if (altFt < 5000)  return "#fef08a"; // bright pale yellow (< 5,000 ft)
+    if (altFt < 15000) return "#facc15"; // vivid yellow (5k - 15k ft)
+    if (altFt < 25000) return "#f59e0b"; // warm amber (15k - 25k ft)
+    if (altFt < 35000) return "#f97316"; // vivid orange (25k - 35k ft)
+    return "#ea580c";                    // deep orange (> 35,000 ft)
   }
 
   /**
@@ -177,12 +178,10 @@ const AircraftIcons = (() => {
     let color;
     if (hasCritical) {
       color = "#ef4444";
-    } else if (hasWarning) {
-      color = "#f59e0b";
     } else if (isSelected) {
-      color = "#38bdf8";
+      color = "#fde047";
     } else {
-      color = CATEGORY_COLORS[cat] || getAltitudeColor(flight.alt_ft, flight.on_ground);
+      color = getAltitudeColor(flight.alt_ft, flight.on_ground);
     }
 
     // Icon size varies by category importance (calibrated for high-res silhouette readability)
