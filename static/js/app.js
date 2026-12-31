@@ -2493,6 +2493,7 @@
   }
 
   const newsState = {
+    region: 'id',
     category: 'all',
     query: '',
     page: 1,
@@ -2505,7 +2506,8 @@
     searchDebounce: null
   };
 
-  async function fetchNews(category = newsState.category, query = newsState.query, page = newsState.page, force = false) {
+  async function fetchNews(category = newsState.category, query = newsState.query, page = newsState.page, force = false, region = newsState.region) {
+    newsState.region = (region === 'intl') ? 'intl' : 'id';
     newsState.category = category;
     newsState.query = query;
     newsState.page = page;
@@ -2516,18 +2518,20 @@
     const prevBtn = document.getElementById("btnNewsPrevPage");
     const nextBtn = document.getElementById("btnNewsNextPage");
     const curPageEl = document.getElementById("newsCurrentPageNum");
+    const isIntl = (newsState.region === "intl");
 
     if (cardsContainer) {
       cardsContainer.innerHTML = `
         <div class="news-loading-state">
           <div class="news-spinner"></div>
-          <span>Memuat siaran berita terbaru Indonesia...</span>
+          <span>Memuat siaran berita terbaru ${isIntl ? "Internasional" : "Indonesia"}...</span>
         </div>
       `;
     }
 
     try {
       const params = new URLSearchParams({
+        region: newsState.region,
         category: category,
         query: query,
         page: page,
@@ -2547,8 +2551,8 @@
 
         if (statusEl) {
           const upd = json.fetched_at_wib ? ` · Update ${json.fetched_at_wib}` : "";
-          statusEl.textContent = `Live Berita Indonesia${upd}`;
-          statusEl.style.color = "var(--accent-green)";
+          statusEl.textContent = `Live Berita ${isIntl ? "Internasional" : "Indonesia"}${upd}`;
+          statusEl.style.color = isIntl ? "var(--accent-cyan)" : "var(--accent-green)";
         }
 
         renderNewsCards(newsState.articles);
@@ -2685,11 +2689,11 @@
     const blob = `${title} ${summary}`;
     const cat = art.category || "";
 
-    if (cat === "satellite" || blob.includes("satelit") || blob.includes("geospasial") || blob.includes("antariksa") || blob.includes("penginderaan jauh") || blob.includes("starlink") || blob.includes("gnss")) {
+    if (cat === "satellite" || blob.includes("satelit") || blob.includes("satellite") || blob.includes("geospasial") || blob.includes("geospatial") || blob.includes("geoint") || blob.includes("antariksa") || blob.includes("penginderaan jauh") || blob.includes("starlink") || blob.includes("gnss") || blob.includes("space launch")) {
       return `<span class="news-category-tag satellite"><span class="news-cat-dot satellite"></span>Satelit &amp; GEOINT</span>`;
-    } else if (cat === "helo" || blob.includes("helikopter") || blob.includes("drone") || blob.includes("uav") || blob.includes("nirawak")) {
+    } else if (cat === "helo" || blob.includes("helikopter") || blob.includes("helicopter") || blob.includes("drone") || blob.includes("uav") || blob.includes("nirawak") || blob.includes("unmanned")) {
       return `<span class="news-category-tag helo"><span class="news-cat-dot helo"></span>Heli &amp; Drone</span>`;
-    } else if (cat === "plane" || blob.includes("pesawat") || blob.includes("penerbangan") || blob.includes("ruang udara") || blob.includes("bandara") || blob.includes("airnav") || blob.includes("jet tempur")) {
+    } else if (cat === "plane" || blob.includes("pesawat") || blob.includes("aircraft") || blob.includes("airspace") || blob.includes("fighter") || blob.includes("aviation") || blob.includes("penerbangan") || blob.includes("ruang udara") || blob.includes("bandara") || blob.includes("airnav") || blob.includes("jet tempur")) {
       return `<span class="news-category-tag plane"><span class="news-cat-dot plane"></span>Ruang Udara</span>`;
     } else {
       return `<span class="news-category-tag disaster"><span class="news-cat-dot disaster"></span>Kebencanaan</span>`;

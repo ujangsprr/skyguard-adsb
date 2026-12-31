@@ -1052,7 +1052,96 @@ body {
   padding: 12px 24px;
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-subtle);
-  gap: 14px;
+  gap: 12px;
+}
+
+.news-region-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.news-region-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.news-region-btn:hover {
+  color: var(--text-main);
+  background: rgba(148, 163, 184, 0.1);
+}
+
+.news-region-btn.active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #f8fafc;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.18);
+}
+
+.news-region-btn .region-flag {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  letter-spacing: 0.04em;
+}
+
+.news-region-btn .region-flag.intl {
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+}
+
+.news-toolbar-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border-subtle);
+  flex-shrink: 0;
+}
+
+:root[data-theme="light"] .news-region-switcher {
+  background: #e2ebf5;
+  border-color: #cbd5e1;
+}
+
+:root[data-theme="light"] .news-region-btn {
+  color: #475569;
+}
+
+:root[data-theme="light"] .news-region-btn.active {
+  background: #ffffff;
+  border-color: #93c5fd;
+  color: #0f172a;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme="light"] .news-region-btn .region-flag {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+:root[data-theme="light"] .news-region-btn .region-flag.intl {
+  background: #e0f2fe;
+  color: #0369a1;
 }
 
 .news-category-pills {

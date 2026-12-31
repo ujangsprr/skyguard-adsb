@@ -686,6 +686,17 @@
 
     <!-- Filter & Search Toolbar -->
     <div class="news-toolbar">
+      <div class="news-region-switcher" id="newsRegionSwitcher" role="tablist" aria-label="Pilih Sumber Wilayah Berita">
+        <button class="news-region-btn active" data-region="id" role="tab" aria-selected="true">
+          <span class="region-flag">ID</span> Indonesia
+        </button>
+        <button class="news-region-btn" data-region="intl" role="tab" aria-selected="false">
+          <span class="region-flag intl">INTL</span> Internasional
+        </button>
+      </div>
+
+      <div class="news-toolbar-divider" aria-hidden="true"></div>
+
       <div class="news-category-pills" id="newsCategoryPills">
         <button class="news-cat-btn active" data-category="all">
           <span class="news-cat-dot all"></span>Semua

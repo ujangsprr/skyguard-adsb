@@ -2682,6 +2682,14 @@ class IndonesianNewsService:
         "disaster": "(BMKG gempa OR tsunami OR erupsi gunung OR PVMBG OR BNPB banjir bandang OR tanah longsor OR karhutla OR cuaca ekstrem) Indonesia when:7d"
     }
 
+    INTL_QUERIES = {
+        "all": "(airspace OR military aircraft OR fighter jet OR helicopter OR UAV drone OR satellite OR geospatial OR earthquake OR volcanic eruption) when:7d",
+        "plane": "(military aircraft OR fighter jet OR airspace interception OR aviation incident OR air traffic control OR radar surveillance) when:14d",
+        "helo": "(military helicopter OR UAV OR combat drone OR counter-drone OR unmanned aerial vehicle OR eVTOL) when:14d",
+        "satellite": "(reconnaissance satellite OR geospatial intelligence OR GEOINT OR Earth observation OR space launch OR Starlink OR GNSS) when:21d",
+        "disaster": "(earthquake OR tsunami warning OR volcanic eruption OR typhoon OR cyclone OR severe storm aviation) when:7d"
+    }
+
     INDONESIA_KEYWORDS = (
         "indonesia", "jakarta", "papua", "bali", "jawa", "sumatera", "sumatra", "kalimantan",
         "sulawesi", "ntt", "ntb", "maluku", "aceh", "riau", "jambi", "lampung", "banten",
@@ -2797,15 +2805,21 @@ class IndonesianNewsService:
 
         return url
 
-    def _fetch_google_news_rss_items(self, search_query, category="all"):
-        """Fetch and parse raw RSS items for a single Google News Indonesia query."""
+    def _fetch_google_news_rss_items(self, search_query, category="all", region="id"):
+        """Fetch and parse raw RSS items for Google News Indonesia or International."""
         import xml.etree.ElementTree as ET
         import email.utils
         import hashlib
         import html
         import re
 
-        rss_url = f"https://news.google.com/rss/search?{urllib.parse.urlencode({'q': search_query, 'hl': 'id', 'gl': 'ID', 'ceid': 'ID:id'})}"
+        is_intl = (region == "intl")
+        rss_params = (
+            {"q": search_query, "hl": "en-US", "gl": "US", "ceid": "US:en"}
+            if is_intl
+            else {"q": search_query, "hl": "id", "gl": "ID", "ceid": "ID:id"}
+        )
+        rss_url = f"https://news.google.com/rss/search?{urllib.parse.urlencode(rss_params)}"
         req = urllib.request.Request(
             rss_url,
             headers={
@@ -2820,6 +2834,7 @@ class IndonesianNewsService:
         items = root.findall(".//item")
         now_dt = datetime.datetime.now(datetime.timezone.utc)
         parsed = []
+        default_media = "International Media" if is_intl else "Berita Indonesia"
 
         for it in items:
             raw_title = html.unescape((it.findtext("title") or "").strip())
@@ -2827,7 +2842,7 @@ class IndonesianNewsService:
             pub_raw = (it.findtext("pubDate") or "").strip()
             desc_raw = html.unescape((it.findtext("description") or "").strip())
             src_el = it.find("source")
-            media = (src_el.text or "").strip() if src_el is not None else "Berita Indonesia"
+            media = (src_el.text or "").strip() if src_el is not None else default_media
 
             # Clean trailing " - MediaName" or " - domain.id" from Google News titles
             title = raw_title
@@ -2836,7 +2851,7 @@ class IndonesianNewsService:
             else:
                 parts = title.rsplit(" - ", 1)
                 if len(parts) == 2 and len(parts[1]) <= 32:
-                    if not media or media == "Berita Indonesia":
+                    if not media or media == default_media:
                         media = parts[1].strip()
                     title = parts[0].strip()
 
@@ -2872,23 +2887,24 @@ class IndonesianNewsService:
             except Exception:
                 pass
 
-            art_id = "rss-" + hashlib.md5((link or title).encode("utf-8")).hexdigest()[:12]
+            art_id = f"rss-{region}-" + hashlib.md5((link or title).encode("utf-8")).hexdigest()[:12]
             inferred_cat = category
             if inferred_cat == "all":
                 low = f"{title} {clean_desc}".lower()
-                if any(k in low for k in ("satelit", "geospasial", "penginderaan jauh", "antariksa", "gnss", "starlink", "gis", "pemetaan", "brin")):
+                if any(k in low for k in ("satelit", "satellite", "geospasial", "geospatial", "geoint", "penginderaan jauh", "antariksa", "space", "gnss", "starlink", "gis", "pemetaan", "brin", "orbit")):
                     inferred_cat = "satellite"
-                elif any(k in low for k in ("helikopter", "heli ", "drone", "uav", "ucav", "nirawak")):
+                elif any(k in low for k in ("helikopter", "helicopter", "heli ", "drone", "uav", "ucav", "nirawak", "unmanned", "evtol")):
                     inferred_cat = "helo"
-                elif any(k in low for k in ("pesawat", "penerbangan", "bandara", "maskapai", "ruang udara", "airnav", "jet tempur", "tni au", "radar")):
+                elif any(k in low for k in ("pesawat", "aircraft", "airspace", "fighter", "jet", "penerbangan", "aviation", "bandara", "airport", "maskapai", "ruang udara", "airnav", "tni au", "radar", "flight")):
                     inferred_cat = "plane"
                 else:
                     inferred_cat = "disaster"
 
-            display_summary = clean_desc if clean_desc else f"Laporan terkini {media} ({pub_wib_str}). Klik 'Buka Berita' untuk membaca liputan lengkap di sumber resmi."
+            display_summary = clean_desc if clean_desc else f"Laporan terkini {media} ({pub_wib_str}). Klik 'Buka' untuk membaca liputan lengkap di sumber resmi."
 
             art_obj = {
                 "id": art_id,
+                "region": region,
                 "category": inferred_cat,
                 "title": title,
                 "summary": display_summary,
@@ -2906,36 +2922,35 @@ class IndonesianNewsService:
 
         return parsed
 
-    def _fetch_google_news_rss(self, search_query, category="all", page=1, per_page=12):
-        """Fetch live Indonesian news via Google News Indonesia RSS (free, real-time, no API key needed)."""
+    def _fetch_google_news_rss(self, search_query, category="all", page=1, per_page=12, region="id"):
+        """Fetch live Indonesian or International news via Google News RSS (free, real-time, direct publisher URLs)."""
         import concurrent.futures
         import re
 
+        query_map = self.INTL_QUERIES if region == "intl" else self.DEFAULT_QUERIES
         parsed = []
-        if category == "all" and search_query == self.DEFAULT_QUERIES["all"]:
-            # Aggregate all 4 specialized feeds in parallel so "Semua" covers airspace, drone, geoint/sat, & disaster
+        if category == "all" and search_query == query_map["all"]:
             sub_feeds = [
-                ("plane", self.DEFAULT_QUERIES["plane"]),
-                ("helo", self.DEFAULT_QUERIES["helo"]),
-                ("satellite", self.DEFAULT_QUERIES["satellite"]),
-                ("disaster", self.DEFAULT_QUERIES["disaster"]),
+                ("plane", query_map["plane"]),
+                ("helo", query_map["helo"]),
+                ("satellite", query_map["satellite"]),
+                ("disaster", query_map["disaster"]),
             ]
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-                futs = [ex.submit(self._fetch_google_news_rss_items, q, cat) for cat, q in sub_feeds]
+                futs = [ex.submit(self._fetch_google_news_rss_items, q, cat, region) for cat, q in sub_feeds]
                 for fut in concurrent.futures.as_completed(futs):
                     try:
                         parsed.extend(fut.result())
                     except Exception as e:
                         print(f"[NEWS RSS SUB-FEED WARN] {e}")
         else:
-            parsed = self._fetch_google_news_rss_items(search_query, category=category)
-            # If recency filter returned 0 items, retry once without when:...
+            parsed = self._fetch_google_news_rss_items(search_query, category=category, region=region)
             if not parsed and "when:" in search_query:
                 relaxed_q = re.sub(r"\s*when:\S+", "", search_query).strip()
                 if relaxed_q:
-                    parsed = self._fetch_google_news_rss_items(relaxed_q, category=category)
+                    parsed = self._fetch_google_news_rss_items(relaxed_q, category=category, region=region)
 
-        # Deduplicate by normalized title, filter out foreign-only incidents, and sort newest first
+        # Deduplicate by normalized title; apply strict Indonesia filter only when region == "id"
         seen_keys = set()
         deduped = []
         parsed.sort(key=lambda x: x["_ts"], reverse=True)
@@ -2943,12 +2958,13 @@ class IndonesianNewsService:
             k = re.sub(r"\W+", "", (a.get("title") or "").lower())[:64] or a["id"]
             if k in seen_keys:
                 continue
-            excerpt_only = (a.get("summary") or "") if a.get("has_excerpt") else ""
-            text_low = f" {(a.get('title') or '').lower()} {excerpt_only.lower()} "
-            has_indo = any(kw in text_low for kw in self.INDONESIA_KEYWORDS)
-            has_foreign = any(kw in text_low for kw in self.FOREIGN_EXCLUDE_KEYWORDS)
-            if has_foreign and not has_indo:
-                continue
+            if region == "id":
+                excerpt_only = (a.get("summary") or "") if a.get("has_excerpt") else ""
+                text_low = f" {(a.get('title') or '').lower()} {excerpt_only.lower()} "
+                has_indo = any(kw in text_low for kw in self.INDONESIA_KEYWORDS)
+                has_foreign = any(kw in text_low for kw in self.FOREIGN_EXCLUDE_KEYWORDS)
+                if has_foreign and not has_indo:
+                    continue
             seen_keys.add(k)
             deduped.append(a)
         parsed = deduped if deduped else parsed[:30]
@@ -2994,6 +3010,7 @@ class IndonesianNewsService:
         return {
             "status": "success",
             "is_fallback": False,
+            "region": region,
             "source": "google_news_rss",
             "fetched_at_wib": datetime.datetime.now(WIB_TZ).strftime("%H:%M WIB"),
             "api_key_configured": True,
@@ -3009,14 +3026,16 @@ class IndonesianNewsService:
             }
         }
 
-    def search_news(self, query=None, category="all", page=1, per_page=12, force=False):
-        category = category if category in self.DEFAULT_QUERIES else "all"
+    def search_news(self, query=None, category="all", page=1, per_page=12, force=False, region="id"):
+        region = "intl" if str(region or "").lower() in ("intl", "international", "global") else "id"
+        query_map = self.INTL_QUERIES if region == "intl" else self.DEFAULT_QUERIES
+        category = category if category in query_map else "all"
         if not query or not query.strip():
-            search_query = self.DEFAULT_QUERIES[category]
+            search_query = query_map[category]
         else:
             search_query = query.strip()
 
-        cache_key = f"{category}:{search_query}:{page}:{per_page}"
+        cache_key = f"{region}:{category}:{search_query}:{page}:{per_page}"
         now = time.time()
         if not force:
             with self.lock:
@@ -3025,15 +3044,17 @@ class IndonesianNewsService:
                     if (now - ts) < self.cache_ttl:
                         return cached_data
 
-        # Live Engine: Google News Indonesia RSS (Real-Time, Free, Direct Publisher URLs)
+        # Live Engine: Google News RSS (Indonesia & International, Real-Time, Direct Publisher URLs)
         try:
-            rss_data = self._fetch_google_news_rss(search_query, category=category, page=page, per_page=per_page)
+            rss_data = self._fetch_google_news_rss(
+                search_query, category=category, page=page, per_page=per_page, region=region
+            )
             if rss_data.get("data", {}).get("articles"):
                 with self.lock:
                     self.cache[cache_key] = (now, rss_data)
                 return rss_data
         except Exception as e:
-            print(f"[NEWS RSS WARN] Google News RSS fetch error ({e}).")
+            print(f"[NEWS RSS WARN] Google News RSS fetch error ({region}: {e}).")
 
         # Return stale live cache if available rather than failing hard
         with self.lock:
@@ -3402,6 +3423,7 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
             query_params = urllib.parse.parse_qs(parsed.query)
             cat = query_params.get("category", ["all"])[0]
             q = query_params.get("query", [""])[0]
+            region = query_params.get("region", ["id"])[0]
             try:
                 page = int(query_params.get("page", ["1"])[0])
             except ValueError:
@@ -3412,7 +3434,7 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
                 per_page = 12
 
             force_refresh = query_params.get("force", ["0"])[0] in ("1", "true", "yes")
-            result = news_service.search_news(query=q, category=cat, page=page, per_page=per_page, force=force_refresh)
+            result = news_service.search_news(query=q, category=cat, page=page, per_page=per_page, force=force_refresh, region=region)
             self._send_json(result)
             return
 
