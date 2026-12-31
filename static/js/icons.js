@@ -200,16 +200,16 @@ const AircraftIcons = (() => {
     };
     const size = isSelected ? 28 : (sizeMap[cat] || 20);
 
-    // Ring overlay for alerts / selection / drones
+    // Ring overlay for alerts / selection / drones (r=10.2 with overflow:visible prevents any edge clipping)
     let ringSvg = "";
     if (hasCritical) {
-      ringSvg = `<circle cx="12" cy="12" r="11" fill="none" stroke="#ef4444" stroke-width="2" class="marker-emergency-pulse"/>`;
+      ringSvg = `<circle cx="12" cy="12" r="10.2" fill="none" stroke="#ef4444" stroke-width="1.5" class="marker-emergency-pulse"/>`;
     } else if (isDrone) {
-      ringSvg = `<circle cx="12" cy="12" r="11" fill="none" stroke="#22d3ee" stroke-width="1.6" stroke-dasharray="2.5, 2"/>`;
+      ringSvg = `<circle cx="12" cy="12" r="10.2" fill="none" stroke="#22d3ee" stroke-width="1.4" stroke-dasharray="2.5, 2"/>`;
     } else if (hasWarning) {
-      ringSvg = `<circle cx="12" cy="12" r="11" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="2, 2"/>`;
+      ringSvg = `<circle cx="12" cy="12" r="10.2" fill="none" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="2, 2"/>`;
     } else if (isSelected) {
-      ringSvg = `<circle cx="12" cy="12" r="11" fill="none" stroke="${color}" stroke-width="1.5" stroke-dasharray="3, 3"/>`;
+      ringSvg = `<circle cx="12" cy="12" r="10.2" fill="none" stroke="${color}" stroke-width="1.4" stroke-dasharray="3, 3"/>`;
     }
 
     // Glow filter
@@ -234,15 +234,14 @@ const AircraftIcons = (() => {
     const validTc = cleanTc && cleanTc.toUpperCase() !== "N/A" ? cleanTc : "";
     const labelText = validCs || flight.flight_number || flight.registration || validTc || (isDrone ? "UAV" : "");
 
-    // Detection badge (single unified pill for Foreign Military in FIR so it NEVER overlaps the callsign badge)
+    // Detection badge (compact pill for Foreign Military in FIR — no long synthetic IDs)
     let detectionBadgeHtml = "";
     let hideCallsignForForeignMil = false;
     if (hasCritical) {
       const rawLabel = (flight.emergency_type || "EMERGENCY").toUpperCase();
       if (rawLabel.includes("FOREIGN MIL")) {
         hideCallsignForForeignMil = true;
-        const idSuffix = labelText ? ` · ${labelText}` : "";
-        detectionBadgeHtml = `<div class="marker-alert-tag critical foreign-mil-pill"><span class="fm-pulse-dot"></span>MIL ASING${idSuffix}</div>`;
+        detectionBadgeHtml = `<div class="marker-alert-tag critical foreign-mil-pill"><span class="fm-pulse-dot"></span>MIL ASING</div>`;
       } else {
         detectionBadgeHtml = `<div class="marker-alert-tag critical">⚠ ${rawLabel}</div>`;
       }
