@@ -598,6 +598,20 @@
     globeMap.addControl(new window.maplibregl.NavigationControl({ visualizePitch: true }), "top-left");
 
     globeMap.on("style.load", setupOverlayLayers);
+    globeMap.on("moveend", () => {
+      try {
+        const containerEl = globeMap.getContainer();
+        if (!containerEl || containerEl.style.display === "none") return;
+        const c = globeMap.getCenter();
+        const z = globeMap.getZoom();
+        if (c && Number.isFinite(c.lat) && Number.isFinite(c.lng) && Number.isFinite(z)) {
+          const nextHash = `#@${c.lat.toFixed(4)},${c.lng.toFixed(4)},${z.toFixed(2)}z`;
+          if (window.location.hash !== nextHash) {
+            window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${nextHash}`);
+          }
+        }
+      } catch (e) {}
+    });
     globeMap.on("load", () => {
       if (!isStyleReady) setupOverlayLayers();
       globeMap.jumpTo({

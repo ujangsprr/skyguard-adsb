@@ -243,7 +243,7 @@
     source: "all",
     airborneOnly: true,
     inFirIndoOnly: false,
-    indoBoxOnly: true
+    indoBoxOnly: false
   };
 
   // Web Audio Synthesizer (Subtle, professional)
@@ -331,27 +331,68 @@
     return { playRadarBeep, playTargetLock, playEmergencyAlarm };
   })();
 
+  // Parse map coordinates & zoom from URL hash (#@lat,lon,zoomz) or query (?lat=...&lon=...&z=...)
+  function parseMapViewFromUrl() {
+    try {
+      const hash = (window.location.hash || "").trim();
+      const m = hash.match(/^#@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(\d+(?:\.\d+)?)z?$/i);
+      if (m) {
+        const lat = parseFloat(m[1]);
+        const lon = parseFloat(m[2]);
+        const zoom = parseFloat(m[3]);
+        if (Number.isFinite(lat) && Number.isFinite(lon) && Number.isFinite(zoom)
+            && lat >= -85 && lat <= 85 && lon >= -180 && lon <= 180 && zoom >= 2 && zoom <= 18) {
+          return { lat, lon, zoom };
+        }
+      }
+      const sp = new URLSearchParams(window.location.search);
+      const qLat = parseFloat(sp.get("lat"));
+      const qLon = parseFloat(sp.get("lon") ?? sp.get("lng"));
+      const qZoom = parseFloat(sp.get("z") ?? sp.get("zoom"));
+      if (Number.isFinite(qLat) && Number.isFinite(qLon)
+          && qLat >= -85 && qLat <= 85 && qLon >= -180 && qLon <= 180) {
+        const z = Number.isFinite(qZoom) ? Math.min(18, Math.max(2, qZoom)) : 5.25;
+        return { lat: qLat, lon: qLon, zoom: z };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  let _suppressHashSync = false;
+  function syncMapViewToUrl(lat, lon, zoom) {
+    if (_suppressHashSync) return;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(zoom)) return;
+    const nextHash = `#@${lat.toFixed(4)},${lon.toFixed(4)},${zoom.toFixed(2)}z`;
+    if (window.location.hash !== nextHash) {
+      try {
+        window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${nextHash}`);
+      } catch (e) {}
+    }
+  }
+
   function fitIndonesiaBounds(animate = false) {
     if (!map) return;
+    // Tight FIR Indonesia framing matching desktop radar overview (~zoom 5.25)
     const bounds = [
-      [INDONESIA_OUTER_BOX.south, INDONESIA_OUTER_BOX.west],
-      [INDONESIA_OUTER_BOX.north, INDONESIA_OUTER_BOX.east]
+      [-12.2, 92.2],
+      [7.2, 141.5]
     ];
     map.fitBounds(bounds, {
-      paddingTopLeft: [64, 62],
-      paddingBottomRight: [64, 76],
-      maxZoom: 5.5,
+      paddingTopLeft: [42, 46],
+      paddingBottomRight: [42, 58],
+      maxZoom: 5.75,
       animate: animate,
       duration: animate ? 0.65 : 0,
       easeLinearity: 0.22
     });
   }
 
-  // Initialize Map (Default centered symmetrically on Indonesia & Outer Box)
+  // Initialize Map (Default centered tightly on FIR Indonesia, or restored from URL #@lat,lon,zoomz)
   function initMap() {
+    const initialUrlView = parseMapViewFromUrl();
     map = L.map("radarMap", {
-      center: [-3.0, 116.5],
-      zoom: 4.75,
+      center: initialUrlView ? [initialUrlView.lat, initialUrlView.lon] : [-2.5, 116.85],
+      zoom: initialUrlView ? initialUrlView.zoom : 5.25,
       zoomSnap: 0.25,
       zoomDelta: 0.5,
       zoomControl: true,
@@ -395,15 +436,22 @@
 
     window.requestAnimationFrame(() => {
       map.invalidateSize({ pan: false });
-      fitIndonesiaBounds(false);
+      if (initialUrlView) {
+        map.setView([initialUrlView.lat, initialUrlView.lon], initialUrlView.zoom, { animate: false });
+      } else {
+        fitIndonesiaBounds(false);
+      }
       syncMapZoomClass();
+      const c = map.getCenter();
+      syncMapViewToUrl(c.lat, c.lng, map.getZoom());
     });
 
     // Initialize with theme-aware basemap
     setBasemap(currentTheme === 'light' ? 'light' : 'dark');
 
     kotaLayer = L.layerGroup().addTo(map);
-    indoBoxLayer = L.layerGroup().addTo(map);
+    indoBoxLayer = L.layerGroup();
+    if (filters.indoBoxOnly) indoBoxLayer.addTo(map);
     firLayer = L.layerGroup().addTo(map);
     trailLayer = L.layerGroup().addTo(map);
     markerLayer = L.layerGroup().addTo(map);
@@ -414,15 +462,32 @@
       }
     });
 
-    // Re-render markers on pan/zoom for viewport culling efficiency
+    // Re-render markers & sync URL (#@lat,lon,zoomz) on pan/zoom
     let moveRenderTimer = null;
     map.on("moveend", () => {
+      if (currentMapView === "2d") {
+        const c = map.getCenter();
+        syncMapViewToUrl(c.lat, c.lng, map.getZoom());
+      }
       clearTimeout(moveRenderTimer);
       moveRenderTimer = setTimeout(() => {
         if (filteredFlights && filteredFlights.length > 0) {
           renderMarkers();
         }
       }, 120);
+    });
+
+    // Support manual URL hash edits (#@lat,lon,zoomz)
+    window.addEventListener("hashchange", () => {
+      const parsed = parseMapViewFromUrl();
+      if (!parsed || !map) return;
+      _suppressHashSync = true;
+      if (currentMapView === "3d") {
+        window.SkyGuardGlobe3D?.flyTo(parsed.lat, parsed.lon, parsed.zoom);
+      } else {
+        map.setView([parsed.lat, parsed.lon], parsed.zoom, { animate: true });
+      }
+      setTimeout(() => { _suppressHashSync = false; }, 350);
     });
 
     // Load clean FIR boundaries, outer Indonesia radar box, and City/Regency boundaries
