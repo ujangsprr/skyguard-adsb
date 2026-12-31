@@ -1860,3 +1860,68 @@ body {
   color: #94a3b8;
 }
 
+/* ==========================================================================
+   9. Feniks / FR24 Source Badge, Airports Toggle, Airline Logo & Seat Badge
+   ========================================================================== */
+.src-fr24 {
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.dock-src-btn.src-fr24.active,
+.src-pill.src-fr24.active {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+.dock-btn.airport-btn-active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #38bdf8;
+}
+
+.target-airline-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: contain;
+  background: #ffffff;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.target-seat-badge {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  color: #34d399;
+}
+
+:root[data-theme="light"] .dock-src-btn.src-fr24.active,
+:root[data-theme="light"] .src-pill.src-fr24.active {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
+}
+
+:root[data-theme="light"] .dock-btn.airport-btn-active {
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border-color: #38bdf8;
+  color: #0369a1;
+}
+
+:root[data-theme="light"] .target-seat-badge {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #047857;
+}
+

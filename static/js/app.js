@@ -54,6 +54,9 @@
   let firLayer;
   let indoBoxLayer;
   let kotaLayer;
+  let airportsLayer;
+  let airportsLoaded = false;
+  let isAirportsVisible = false;
   let kotaGeoJsonLayer = null;
   let isFirVisible = true;
   let isKotaVisible = true;
@@ -590,6 +593,62 @@
     applyFilters();
   }
 
+  // Toggle 685 Indonesian Airports Layer (from Feniks / airports_indonesia.json)
+  async function loadAirportsIndonesia() {
+    if (airportsLoaded || !airportsLayer) return;
+    airportsLoaded = true;
+    try {
+      const resp = await fetch("/api/airports-indonesia");
+      if (!resp.ok) return;
+      const payload = await resp.json();
+      const list = Array.isArray(payload) ? payload : (payload.airports || []);
+      const canvasRenderer = L.canvas({ padding: 0.4 });
+      const typeColors = {
+        large: "#38bdf8",
+        medium: "#10b981",
+        small: "#f59e0b",
+        heliport: "#c084fc"
+      };
+      list.forEach((ap) => {
+        const lat = Number(ap.latitude ?? ap.lat);
+        const lon = Number(ap.longitude ?? ap.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        const t = (ap.airport_type || ap.type || "small").toLowerCase();
+        const col = typeColors[t] || "#f59e0b";
+        const r = t === "large" ? 5 : (t === "medium" ? 3.8 : 2.6);
+        const code = ap.iata || ap.icao || ap.ident || "";
+        const label = `${code ? `[${code}] ` : ""}${ap.name || "Bandara"}${ap.region ? ` · ${ap.region}` : ""}`;
+        L.circleMarker([lat, lon], {
+          renderer: canvasRenderer,
+          radius: r,
+          color: col,
+          weight: 1.2,
+          fillColor: col,
+          fillOpacity: 0.65
+        }).bindTooltip(label, { direction: "top", opacity: 0.92 }).addTo(airportsLayer);
+      });
+    } catch (e) {
+      console.warn("[AIRPORTS] Failed to load Indonesia airports:", e);
+    }
+  }
+
+  async function toggleAirportsLayer() {
+    isAirportsVisible = !isAirportsVisible;
+    const btn = document.getElementById("btnToggleAirports");
+    const txt = document.getElementById("airportsStatusText");
+    if (isAirportsVisible) {
+      if (!airportsLayer) airportsLayer = L.layerGroup();
+      await loadAirportsIndonesia();
+      if (map && !map.hasLayer(airportsLayer)) map.addLayer(airportsLayer);
+      if (btn) btn.classList.add("airport-btn-active");
+      if (txt) txt.textContent = "Bandara: ON";
+    } else {
+      if (map && airportsLayer && map.hasLayer(airportsLayer)) map.removeLayer(airportsLayer);
+      if (btn) btn.classList.remove("airport-btn-active");
+      if (txt) txt.textContent = "Bandara: OFF";
+    }
+  }
+
   // Toggle Indonesian Kota/Kabupaten Boundaries Visibility
   function toggleKotaLayer() {
     isKotaVisible = !isKotaVisible;
@@ -883,11 +942,12 @@
     const isMulti = ds.includes("+");
     let cls = "src-opensky";
     if (isMulti) cls = "src-multi";
+    else if (ds.includes("fr24")) cls = "src-fr24";
     else if (ds.includes("adsb.lol")) cls = "src-adsblol";
     else if (ds.includes("pushbuild")) cls = "src-pushbuild";
 
     const shortLabel = isMulti
-      ? ds.replace("opensky", "OS").replace("pushbuild", "PB").replace("adsb.lol", "LOL").toUpperCase()
+      ? ds.replace("opensky", "OS").replace("pushbuild", "PB").replace("adsb.lol", "LOL").replace("fr24", "FR24").toUpperCase()
       : (ds === "opensky" ? "OPENSKY" : ds.toUpperCase());
     return { ds: ds.toUpperCase(), cls, shortLabel };
   }
@@ -896,6 +956,7 @@
     let osCount = 0;
     let lolCount = 0;
     let pbCount = 0;
+    let fr24Count = 0;
     let overlapCount = 0;
     let totalInScope = 0;
 
@@ -907,6 +968,7 @@
       if (ds.includes("opensky")) osCount++;
       if (ds.includes("adsb.lol")) lolCount++;
       if (ds.includes("pushbuild")) pbCount++;
+      if (ds.includes("fr24")) fr24Count++;
       if (ds.includes("+")) overlapCount++;
     }
 
@@ -918,12 +980,14 @@
     setTxt("srcCountOpenSky", osCount);
     setTxt("srcCountAdsbLol", lolCount);
     setTxt("srcCountPushbuild", pbCount);
+    setTxt("srcCountFr24", fr24Count);
     setTxt("srcCountOverlap", overlapCount);
 
     setTxt("dockSrcAll", totalInScope);
     setTxt("dockSrcOpenSky", osCount);
     setTxt("dockSrcAdsbLol", lolCount);
     setTxt("dockSrcPushbuild", pbCount);
+    setTxt("dockSrcFr24", fr24Count);
   }
 
   // Apply Search & Filters
@@ -1194,6 +1258,29 @@
 
     const opEl = document.getElementById("targetOperator");
     if (opEl) opEl.textContent = flight.operator || `${flight.country} Operator`;
+
+    const logoEl = document.getElementById("targetAirlineLogo");
+    if (logoEl) {
+      if (flight.airline_iata && /^[A-Z0-9]{2}$/i.test(flight.airline_iata)) {
+        logoEl.onerror = () => { logoEl.style.display = "none"; };
+        logoEl.onload = () => { logoEl.style.display = "inline-block"; };
+        logoEl.src = `/api/airline-logo/${encodeURIComponent(flight.airline_iata.toUpperCase())}`;
+        logoEl.alt = flight.operator || flight.airline_iata;
+      } else {
+        logoEl.style.display = "none";
+        logoEl.removeAttribute("src");
+      }
+    }
+
+    const seatEl = document.getElementById("targetSeatCap");
+    if (seatEl) {
+      if (flight.seat_capacity) {
+        seatEl.textContent = flight.seat_capacity;
+        seatEl.style.display = "inline-flex";
+      } else {
+        seatEl.style.display = "none";
+      }
+    }
 
     const firBadge = document.getElementById("targetFirBadge");
     const firName = document.getElementById("targetFirName");
@@ -1720,6 +1807,7 @@
     })();
 
     document.getElementById("btnToggleFir").addEventListener("click", toggleFirLayer);
+    document.getElementById("btnToggleAirports")?.addEventListener("click", toggleAirportsLayer);
     const btnKota = document.getElementById("btnToggleKota");
     if (btnKota) btnKota.addEventListener("click", toggleKotaLayer);
     const btnIndoBox = document.getElementById("btnToggleIndoBox");

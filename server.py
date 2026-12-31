@@ -809,6 +809,54 @@ class AdsbLolSource:
             return self.cached_mil_items, self.cached_indo_items
 
 
+class FeniksFr24Source:
+    """
+    Microservice Bridge to Feniks Flight Scraper Kit (FR24 gRPC LiveFeed + 11 radar sub-sources).
+    Polls local/remote Feniks FastAPI server (default http://127.0.0.1:8000/api/flights)
+    gracefully without blocking SkyGuard if Feniks is offline.
+    """
+    POLL_INTERVAL_SECONDS = 15
+
+    def __init__(self, base_url=None):
+        self.base_url = (base_url or os.environ.get("FENIKS_API_URL", "http://127.0.0.1:8000")).rstrip("/")
+        self.cached_items = []
+        self.last_fetch_time = 0
+        self.last_error = None
+        self.last_count = 0
+        self.is_online = False
+        self.lock = threading.Lock()
+
+    def fetch_aircraft(self, force=False):
+        with self.lock:
+            now = time.time()
+            if not force and self.last_fetch_time > 0 and (now - self.last_fetch_time) < self.POLL_INTERVAL_SECONDS:
+                return self.cached_items
+
+            url = f"{self.base_url}/api/flights"
+            req = urllib.request.Request(
+                url,
+                headers={"Accept": "application/json", "User-Agent": "SkyGuard-Feniks-Bridge/1.0"}
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                items = payload.get("flights", []) if isinstance(payload, dict) else []
+                self.cached_items = items
+                self.last_count = len(items)
+                self.is_online = True
+                self.last_error = None
+                self.last_fetch_time = now
+                print(f"[FENIKS/FR24] Fetched {self.last_count} Indonesia flights from {self.base_url}")
+            except Exception as e:
+                self.is_online = False
+                self.last_error = str(e)
+                self.last_fetch_time = now
+                if not self.cached_items:
+                    # Keep quiet on expected offline state unless previously online
+                    pass
+            return self.cached_items
+
+
 class MilitaryFlightService:
     def __init__(self, auth: OpenSkyAuth, fir_checker: FIRChecker, airport_service: AirportService, db: DatabaseManager = None):
         self.auth = auth
@@ -817,6 +865,7 @@ class MilitaryFlightService:
         self.db = db
         self.pushbuild = PushbuildMilitarySource(CREDENTIALS_FILE)
         self.adsblol = AdsbLolSource()
+        self.feniks = FeniksFr24Source()
         self.mil_db = {}
         self.full_db = {}   # all aircraft (military + civilian) from aircraft_db.json.gz
         self.cached_flights = []       # military only
@@ -1173,6 +1222,9 @@ class MilitaryFlightService:
                 lol_mil_added, lol_mil_merged, lol_mil_total, lol_indo_total, lol_com_added = self._merge_adsblol(
                     mil_flights, com_flights, country_counts, cat_counts, com_cat_counts, now
                 )
+                fn_added, fn_merged, fn_total = self._merge_feniks(
+                    mil_flights, com_flights, country_counts, cat_counts, com_cat_counts, now
+                )
                 self.source_stats = {
                     "opensky_military": opensky_mil_count,
                     "pushbuild_military": pb_total,
@@ -1182,7 +1234,11 @@ class MilitaryFlightService:
                     "adsblol_added": lol_mil_added,
                     "adsblol_merged": lol_mil_merged,
                     "adsblol_indonesia": lol_indo_total,
-                    "adsblol_com_added": lol_com_added
+                    "adsblol_com_added": lol_com_added,
+                    "feniks_total": fn_total,
+                    "feniks_added": fn_added,
+                    "feniks_merged": fn_merged,
+                    "feniks_online": self.feniks.is_online
                 }
 
                 # Sort military: FIR first, airborne, altitude desc
@@ -1708,15 +1764,188 @@ class MilitaryFlightService:
         )
         return mil_added, mil_merged, len(mil_items), len(other_items), com_added
 
+    def _merge_feniks(self, mil_flights, com_flights, country_counts, cat_counts, com_cat_counts, now, force_feniks=False):
+        """
+        Fuse live Feniks/FR24 Indonesia flights into SkyGuard Military & Commercial lists.
+        - Enriches existing OpenSky/ADSB.lol flights with real Origin/Destination, Airline IATA logo,
+          Registration, Seat Capacity, and FR24 sub-source (Space-based ADS-B, Spidertracks, MLAT).
+        - Adds FR24-exclusive flights (e.g. Papua pioneer aircraft & satellite-tracked flights).
+        """
+        raw_items = self.feniks.fetch_aircraft(force=force_feniks)
+        if not raw_items:
+            return 0, 0, 0
+
+        # Build fast lookup maps on existing flights
+        all_existing = mil_flights + com_flights
+        by_cs = {}
+        by_reg = {}
+        for f in all_existing:
+            cs = str(f.get("callsign") or "").strip().upper()
+            if cs and cs != "NO CALL":
+                by_cs[cs] = f
+            reg = str(f.get("registration") or "").strip().upper()
+            if reg:
+                by_reg[reg] = f
+
+        added = 0
+        merged = 0
+        for item in raw_items:
+            lat = item.get("latitude")
+            lon = item.get("longitude")
+            if lat is None or lon is None:
+                continue
+            try:
+                lat = float(lat)
+                lon = float(lon)
+            except (TypeError, ValueError):
+                continue
+
+            cs = str(item.get("callsign") or item.get("flight_number") or "").strip().upper()
+            reg = str(item.get("registration") or "").strip().upper()
+            fid = str(item.get("id") or "").strip()
+            alt_ft = int(item.get("altitude") or 0)
+            spd_kts = int(item.get("speed") or 0)
+            hdg = int(item.get("heading") or 0)
+            vrate = int(item.get("vertical_speed") or 0)
+            on_ground = bool(item.get("on_ground"))
+            squawk = str(item.get("squawk") or "").strip()
+            ac_type = str(item.get("aircraft_type") or "").strip().upper()
+            airline = str(item.get("airline") or "").strip()
+            airline_iata = str(item.get("airline_iata") or "").strip().upper()
+            seat_cap = str(item.get("seat_capacity") or "").strip()
+            seat_max = int(item.get("seat_capacity_max") or 0)
+            sub_src = str(item.get("data_source") or "FR24").strip()
+            orig_code = str(item.get("origin") or "").strip().upper()
+            orig_name = str(item.get("origin_name") or "").strip()
+            dest_code = str(item.get("destination") or "").strip().upper()
+            dest_name = str(item.get("destination_name") or "").strip()
+
+            orig_disp = f"[{orig_code}] {orig_name}".strip() if (orig_code and orig_code != "N/A") else ""
+            dest_disp = f"[{dest_code}] {dest_name}".strip() if (dest_code and dest_code != "N/A") else ""
+
+            # Try matching existing aircraft (callsign -> registration -> tight proximity)
+            existing = (by_cs.get(cs) if cs else None) or (by_reg.get(reg) if reg else None)
+            if existing is None:
+                for ef in all_existing:
+                    elat, elon = ef.get("lat"), ef.get("lon")
+                    if elat is not None and elon is not None:
+                        if abs(elat - lat) < 0.035 and abs(elon - lon) < 0.035:
+                            ealt = ef.get("alt_ft") or 0
+                            if abs(ealt - alt_ft) < 1500:
+                                existing = ef
+                                break
+
+            if existing is not None:
+                if "fr24" not in (existing.get("data_source") or "").lower():
+                    existing["data_source"] = f"{existing.get('data_source', 'opensky')}+fr24"
+                if airline_iata and not existing.get("airline_iata"):
+                    existing["airline_iata"] = airline_iata
+                if seat_cap and not existing.get("seat_capacity"):
+                    existing["seat_capacity"] = seat_cap
+                    existing["seat_capacity_max"] = seat_max
+                if reg and not existing.get("registration"):
+                    existing["registration"] = reg
+                if sub_src:
+                    existing["fr24_sub_source"] = sub_src
+                if orig_disp and ("Unknown" in (existing.get("origin") or "") or not existing.get("origin")):
+                    existing["origin"] = orig_disp
+                if dest_disp and ("In Flight" in (existing.get("destination") or "") or "Sortie" in (existing.get("destination") or "") or not existing.get("destination")):
+                    existing["destination"] = dest_disp
+                if airline and airline != "Unknown Airline" and ("Operator" in (existing.get("operator") or "") or not existing.get("operator")):
+                    existing["operator"] = airline
+                merged += 1
+                continue
+
+            # Brand-new aircraft exclusively from Feniks/FR24
+            is_mil = bool(item.get("is_military"))
+            fn_cat = str(item.get("category") or "commercial").lower()
+            if fn_cat == "helicopter":
+                sg_cat = "helicopter"
+            elif is_mil:
+                if ac_type in ("F16", "F15", "F18", "F35", "SU27", "SU30", "T50", "HAWK"):
+                    sg_cat = "fighter"
+                elif ac_type in ("C130", "C30J", "C17", "A400", "C295", "CN35", "C212"):
+                    sg_cat = "transport"
+                elif ac_type in ("ANKA", "MQ9", "RQ4"):
+                    sg_cat = "drone"
+                else:
+                    sg_cat = "military_general"
+            elif fn_cat == "small":
+                sg_cat = "turboprop" if ac_type in ("AT72", "AT75", "AT76", "DH8D", "DHC6", "C208", "K100") else "light_aircraft"
+            else:
+                if ac_type in ("A388", "B748", "B744", "B77W", "B772", "A359", "A35K", "B788", "B789", "A332", "A333", "A339"):
+                    sg_cat = "heavy"
+                else:
+                    sg_cat = "airline"
+
+            in_fir_indo, fir_name = self.fir_checker.check_point(lat, lon)
+            country = str(item.get("military_country") or "").strip() or ("Indonesia" if reg.startswith("PK-") or in_fir_indo else "International")
+            detections, max_sev, emg_type = detect_flight_anomalies(
+                squawk=squawk, vert_rate_fpm=vrate, speed_kts=spd_kts, alt_ft=alt_ft,
+                on_ground=on_ground, spi=False, callsign=cs, is_military=is_mil,
+                country=country, in_fir_indo=in_fir_indo
+            )
+
+            icao_key = f"fr24_{fid}" if fid else f"fr24_{cs or added}"
+            flight_obj = {
+                "icao24": icao_key.lower(),
+                "callsign": cs or reg or "NO CALL",
+                "flight_number": str(item.get("flight_number") or "").strip(),
+                "country": country,
+                "lat": round(lat, 5),
+                "lon": round(lon, 5),
+                "alt_ft": alt_ft,
+                "speed_kts": spd_kts,
+                "heading": hdg,
+                "vert_rate_fpm": vrate,
+                "on_ground": on_ground,
+                "squawk": squawk or "---",
+                "registration": reg,
+                "type_code": ac_type or "N/A",
+                "desc": f"{ac_type} ({airline})" if (ac_type and airline and airline != "Unknown Airline") else (ac_type or "Aircraft"),
+                "operator": airline if (airline and airline != "Unknown Airline") else f"{country} Operator",
+                "airline_iata": airline_iata,
+                "seat_capacity": seat_cap,
+                "seat_capacity_max": seat_max,
+                "fr24_sub_source": sub_src,
+                "category": sg_cat,
+                "is_military": is_mil,
+                "flight_type": "military" if is_mil else "commercial",
+                "in_fir_indonesia": in_fir_indo,
+                "fir_name": fir_name,
+                "origin": orig_disp or "Unknown Origin",
+                "destination": dest_disp or "In Flight",
+                "has_detection": len(detections) > 0,
+                "detections": detections,
+                "max_severity": max_sev,
+                "is_emergency": emg_type is not None,
+                "emergency_type": emg_type,
+                "data_source": "fr24"
+            }
+
+            if is_mil:
+                mil_flights.append(flight_obj)
+                if country_counts is not None:
+                    country_counts[country] = country_counts.get(country, 0) + 1
+                if cat_counts is not None:
+                    cat_counts[sg_cat] = cat_counts.get(sg_cat, 0) + 1
+            else:
+                com_flights.append(flight_obj)
+                if com_cat_counts is not None:
+                    com_cat_counts[sg_cat] = com_cat_counts.get(sg_cat, 0) + 1
+            added += 1
+
+        return added, merged, len(raw_items)
+
     def refresh_pushbuild_only(self, force=True):
-        """Force refresh secondary sources (Pushbuild + ADSB.lol) and merge into cached flights."""
+        """Force refresh secondary sources (Pushbuild + ADSB.lol + Feniks/FR24) and merge into cached flights."""
         with self.lock:
             now = time.time()
-            mil_flights = [f for f in self.cached_flights if f.get("data_source") not in ("pushbuild", "adsb.lol", "pushbuild+adsb.lol")]
+            mil_flights = [f for f in self.cached_flights if f.get("data_source") not in ("pushbuild", "adsb.lol", "pushbuild+adsb.lol", "fr24")]
             for f in mil_flights:
                 f["data_source"] = "opensky"
 
-            com_flights = [f for f in self.cached_all_flights if not f.get("is_military") and f.get("data_source") != "adsb.lol"]
+            com_flights = [f for f in self.cached_all_flights if not f.get("is_military") and f.get("data_source") not in ("adsb.lol", "fr24")]
             for f in com_flights:
                 f["data_source"] = "opensky"
 
@@ -1737,6 +1966,9 @@ class MilitaryFlightService:
             lol_mil_added, lol_mil_merged, lol_mil_total, lol_indo_total, lol_com_added = self._merge_adsblol(
                 mil_flights, com_flights, country_counts, cat_counts, com_cat_counts, now, force_adsblol=force
             )
+            fn_added, fn_merged, fn_total = self._merge_feniks(
+                mil_flights, com_flights, country_counts, cat_counts, com_cat_counts, now, force_feniks=force
+            )
             self.source_stats = {
                 "opensky_military": opensky_mil_count,
                 "pushbuild_military": pb_total,
@@ -1746,7 +1978,11 @@ class MilitaryFlightService:
                 "adsblol_added": lol_mil_added,
                 "adsblol_merged": lol_mil_merged,
                 "adsblol_indonesia": lol_indo_total,
-                "adsblol_com_added": lol_com_added
+                "adsblol_com_added": lol_com_added,
+                "feniks_total": fn_total,
+                "feniks_added": fn_added,
+                "feniks_merged": fn_merged,
+                "feniks_online": self.feniks.is_online
             }
 
             mil_flights.sort(key=lambda x: (x["in_fir_indonesia"], not x["on_ground"], x["alt_ft"] or 0), reverse=True)
@@ -2805,6 +3041,39 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
             article_url = query_params.get("url", [""])[0]
             result = news_service.get_article_detail(article_id, url=article_url)
             self._send_json(result)
+            return
+
+        elif path == "/api/airports-indonesia":
+            ap_path = os.path.join(BASE_DIR, "feniks-flight-scraper-kit", "data", "airports_indonesia.json")
+            if os.path.exists(ap_path):
+                with open(ap_path, "rb") as f:
+                    data = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.end_headers()
+                self.wfile.write(data)
+            else:
+                self._send_json({"total": 0, "airports": []})
+            return
+
+        elif path.startswith("/api/airline-logo/"):
+            code = path.split("/api/airline-logo/", 1)[1].strip().upper().replace(".PNG", "")
+            if len(code) == 2 and code.isalnum():
+                logo_path = os.path.join(BASE_DIR, "feniks-flight-scraper-kit", "data", "logos", f"{code}.png")
+                if os.path.exists(logo_path):
+                    with open(logo_path, "rb") as f:
+                        data = f.read()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "public, max-age=604800")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+            self.send_response(404)
+            self.end_headers()
             return
 
         elif path == "/api/opensky/config":

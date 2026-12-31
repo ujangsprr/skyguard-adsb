@@ -285,7 +285,9 @@
 
         <!-- Target Badges Row -->
         <div class="target-badges-row">
+          <img id="targetAirlineLogo" class="target-airline-logo" src="" alt="" style="display:none;" />
           <span class="target-operator-badge" id="targetOperator">United States Air Force</span>
+          <span class="target-seat-badge" id="targetSeatCap" style="display: none;"></span>
           <span class="target-fir-badge" id="targetFirBadge" style="display: none;">
             <span id="targetFirName">FIR JAKARTA</span>
           </span>
@@ -429,6 +431,10 @@
           title="Tampilkan HANYA data dari Pushbuild">
           <span>Pushbuild</span><span class="dock-src-cnt" id="dockSrcPushbuild">0</span>
         </button>
+        <button class="dock-btn dock-src-btn src-fr24" data-source="fr24"
+          title="Tampilkan HANYA data dari Feniks / FR24 (Indonesia &amp; Papua)">
+          <span>FR24</span><span class="dock-src-cnt" id="dockSrcFr24">0</span>
+        </button>
       </div>
       <span class="dock-divider" aria-hidden="true"></span>
       <div class="dock-group" role="group" aria-label="Map Boundaries">
@@ -455,6 +461,16 @@
             <rect x="3" y="5" width="18" height="14" rx="2" stroke-dasharray="4 2" />
           </svg>
           <span id="indoBoxStatusText">Box ID: ON</span>
+        </button>
+        <button class="dock-btn" id="btnToggleAirports"
+          title="Tampilkan 685 Bandara Indonesia (termasuk 301 bandara perintis Papua)">
+          <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <line x1="12" y1="7" x2="12" y2="17" />
+            <line x1="7" y1="12" x2="17" y2="12" />
+          </svg>
+          <span id="airportsStatusText">Bandara: OFF</span>
         </button>
       </div>
       <span class="dock-divider" aria-hidden="true"></span>
@@ -578,6 +594,7 @@
               id="srcCountAdsbLol">0</span></button>
           <button class="src-pill src-pushbuild" data-source="pushbuild">Pushbuild <span
               id="srcCountPushbuild">0</span></button>
+          <button class="src-pill src-fr24" data-source="fr24">FR24 <span id="srcCountFr24">0</span></button>
           <button class="src-pill src-multi" data-source="multi"
             title="Pesawat yang terdeteksi di >1 sumber data">Overlap <span id="srcCountOverlap">0</span></button>
         </div>
