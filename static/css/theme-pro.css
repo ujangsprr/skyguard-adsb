@@ -2117,55 +2117,49 @@ body {
 }
 
 /* ==========================================================================
-   11. Foreign Military in FIR Indonesia — Tactical Alert Toast Notifications
+   11. Foreign Military in FIR Indonesia — Persistent Compact Alert HUD
    ========================================================================== */
 .fir-alert-toast-stack {
   position: absolute;
-  top: 56px;
-  right: 16px;
-  z-index: 1250;
-  display: flex;
+  top: 86px;
+  left: 14px;
+  z-index: 420;
+  display: none;
   flex-direction: column;
-  gap: 10px;
-  width: 318px;
-  max-width: calc(100vw - 32px);
+  width: 248px;
+  max-width: calc(100vw - 28px);
   pointer-events: none;
 }
 
-.main-viewport:not(.sidebar-collapsed) .fir-alert-toast-stack {
-  right: calc(var(--sidebar-width, 330px) + 16px);
+.main-viewport.detail-open .fir-alert-toast-stack {
+  left: calc(var(--detail-width, 320px) + 14px);
 }
 
-.fir-alert-toast {
+.fir-alert-card {
   pointer-events: auto;
-  background: rgba(15, 23, 42, 0.96);
-  border: 1px solid rgba(239, 68, 68, 0.65);
-  border-left: 4px solid #ef4444;
-  border-radius: 10px;
-  padding: 11px 13px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(239, 68, 68, 0.2);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  animation: firToastIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(239, 68, 68, 0.58);
+  border-left: 3px solid #ef4444;
+  border-radius: 9px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
-.fir-alert-toast.closing {
-  opacity: 0;
-  transform: translateX(20px);
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-
-@keyframes firToastIn {
-  from { opacity: 0; transform: translateX(24px) scale(0.97); }
-  to   { opacity: 1; transform: translateX(0) scale(1); }
-}
-
-.fir-toast-head {
+.fir-alert-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
+  padding: 6px 10px;
+  background: rgba(220, 38, 38, 0.16);
+  cursor: pointer;
+  user-select: none;
+}
+
+.fir-alert-bar:hover {
+  background: rgba(220, 38, 38, 0.24);
 }
 
 .fir-toast-badge {
@@ -2173,118 +2167,138 @@ body {
   align-items: center;
   gap: 6px;
   font-family: var(--font-mono);
-  font-size: 0.64rem;
+  font-size: 0.63rem;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: #fca5a5;
 }
 
 .fir-toast-dot {
-  width: 7px;
-  height: 7px;
+  width: 6.5px;
+  height: 6.5px;
   border-radius: 50%;
   background: #ef4444;
   box-shadow: 0 0 8px #ef4444;
   animation: pulseLive 1.2s infinite;
+  flex-shrink: 0;
 }
 
-.fir-toast-close {
-  background: transparent;
-  border: none;
-  color: #94a3b8;
-  font-size: 0.78rem;
-  cursor: pointer;
-  padding: 2px 4px;
+.fir-alert-caret {
+  font-size: 0.72rem;
+  color: #fca5a5;
   line-height: 1;
 }
 
-.fir-toast-close:hover {
-  color: #ffffff;
+.fir-alert-card.minimized .fir-alert-list {
+  display: none;
 }
 
-.fir-toast-title {
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: #f8fafc;
+.fir-alert-list {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 3px;
+  flex-direction: column;
+  max-height: 180px;
+  overflow-y: auto;
 }
 
-.fir-toast-country {
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(239, 68, 68, 0.2);
-  border: 1px solid rgba(239, 68, 68, 0.45);
-  color: #fecaca;
-}
-
-.fir-toast-meta {
-  font-family: var(--font-mono);
-  font-size: 0.69rem;
-  color: #cbd5e1;
-  margin-bottom: 9px;
-}
-
-.fir-toast-actions {
+.fir-alert-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-}
-
-.fir-toast-track {
-  background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
-  color: #ffffff;
-  border: 1px solid #ef4444;
-  border-radius: 6px;
-  padding: 4px 10px;
-  font-size: 0.7rem;
-  font-weight: 700;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  background: transparent;
+  border: none;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
   cursor: pointer;
-  transition: filter 0.15s ease;
+  text-align: left;
+  transition: background 0.14s ease;
 }
 
-.fir-toast-track:hover {
-  filter: brightness(1.12);
+.fir-alert-row:hover {
+  background: rgba(239, 68, 68, 0.14);
 }
 
-.fir-toast-time {
+.fir-row-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.fir-row-cs {
   font-family: var(--font-mono);
-  font-size: 0.64rem;
-  color: #94a3b8;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f8fafc;
 }
 
-:root[data-theme="light"] .fir-alert-toast {
-  background: rgba(255, 255, 255, 0.97);
+.fir-row-country {
+  font-size: 0.6rem;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fir-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.fir-row-meta {
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  color: #cbd5e1;
+}
+
+.fir-row-go {
+  font-size: 0.68rem;
+  color: #f87171;
+  font-weight: 700;
+}
+
+:root[data-theme="light"] .fir-alert-card {
+  background: rgba(255, 255, 255, 0.94);
   border-color: #fca5a5;
   border-left-color: #dc2626;
-  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
 }
 
-:root[data-theme="light"] .fir-toast-badge {
+:root[data-theme="light"] .fir-alert-bar {
+  background: #fef2f2;
+}
+
+:root[data-theme="light"] .fir-toast-badge,
+:root[data-theme="light"] .fir-alert-caret {
   color: #b91c1c;
 }
 
-:root[data-theme="light"] .fir-toast-title {
+:root[data-theme="light"] .fir-row-cs {
   color: #0f172a;
 }
 
-:root[data-theme="light"] .fir-toast-country {
-  background: #fef2f2;
-  border-color: #fca5a5;
+:root[data-theme="light"] .fir-row-country {
+  background: #fee2e2;
   color: #991b1b;
 }
 
-:root[data-theme="light"] .fir-toast-meta {
+:root[data-theme="light"] .fir-row-meta {
   color: #475569;
 }
 
-:root[data-theme="light"] .fir-toast-close:hover {
-  color: #0f172a;
+:root[data-theme="light"] .fir-alert-row {
+  border-top-color: #f1f5f9;
+}
+
+:root[data-theme="light"] .fir-alert-row:hover {
+  background: #fef2f2;
 }
 

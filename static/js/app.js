@@ -2142,13 +2142,14 @@
   }
 
   // =========================================================================
-  // Real-Time Alert Notification: Foreign Military Aircraft in FIR Indonesia
+  // Real-Time Persistent Alert HUD: Foreign Military Aircraft in FIR Indonesia
   // =========================================================================
   const foreignMilFirState = {
     activeSet: new Set(),
-    lastNotifiedAt: new Map(), // icao24 -> ms timestamp (10m cooldown)
+    lastNotifiedAt: new Map(), // icao24 -> ms timestamp (10m sound/OS cooldown)
     cooldownMs: 10 * 60 * 1000,
-    permissionRequested: false
+    permissionRequested: false,
+    minimized: false
   };
 
   function requestBrowserNotifOnce() {
@@ -2160,58 +2161,65 @@
   }
   window.addEventListener("pointerdown", requestBrowserNotifOnce, { once: true });
 
-  function showForeignMilToast(flight) {
+  function renderPersistentForeignMilAlert(activeList) {
     const stack = document.getElementById("firAlertToastStack");
     if (!stack) return;
 
-    while (stack.children.length >= 3) {
-      stack.firstElementChild?.remove();
+    if (!activeList || activeList.length === 0) {
+      stack.innerHTML = "";
+      stack.style.display = "none";
+      return;
     }
 
-    const callsign = flight.callsign && flight.callsign !== "NO CALL" ? flight.callsign : flight.icao24;
-    const country = flight.country || "Asing";
-    const firName = (flight.fir_name || "FIR Indonesia").toUpperCase();
-    const model = flight.desc || flight.type_code || "Military Aircraft";
-    const altTxt = flight.alt_ft != null ? `${Math.round(flight.alt_ft).toLocaleString()} ft` : "N/A";
-    const spdTxt = flight.speed_kts != null ? `${Math.round(flight.speed_kts)} kts` : "N/A";
+    stack.style.display = "flex";
+    const isMin = foreignMilFirState.minimized;
+    const rowsHtml = activeList.slice(0, 6).map((f) => {
+      const cs = f.callsign && f.callsign !== "NO CALL" ? f.callsign : f.icao24;
+      const country = f.country || "Asing";
+      const firShort = (f.fir_name || "FIR ID").replace(/FIR\s*/i, "");
+      const altK = f.alt_ft != null ? `${Math.round(f.alt_ft / 1000)}k ft` : "N/A";
+      return `
+        <button class="fir-alert-row" data-icao="${escapeHtml(f.icao24)}" title="Klik untuk melacak ${escapeHtml(cs)} (${escapeHtml(country)})">
+          <div class="fir-row-left">
+            <span class="fir-row-cs">${escapeHtml(cs)}</span>
+            <span class="fir-row-country">${escapeHtml(country)}</span>
+          </div>
+          <div class="fir-row-right">
+            <span class="fir-row-meta">${escapeHtml(firShort)} · ${escapeHtml(altK)}</span>
+            <span class="fir-row-go">↗</span>
+          </div>
+        </button>
+      `;
+    }).join("");
 
-    const toast = document.createElement("div");
-    toast.className = "fir-alert-toast";
-    toast.innerHTML = `
-      <div class="fir-toast-head">
-        <span class="fir-toast-badge"><span class="fir-toast-dot"></span>ALERT MILITER ASING · ${escapeHtml(firName)}</span>
-        <button class="fir-toast-close" title="Tutup notifikasi" aria-label="Tutup">✕</button>
-      </div>
-      <div class="fir-toast-body">
-        <div class="fir-toast-title">${escapeHtml(callsign)} <span class="fir-toast-country">${escapeHtml(country)}</span></div>
-        <div class="fir-toast-meta">${escapeHtml(model)} · ${escapeHtml(altTxt)} · ${escapeHtml(spdTxt)}</div>
-      </div>
-      <div class="fir-toast-actions">
-        <button class="fir-toast-track">Lacak Target</button>
-        <span class="fir-toast-time">${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })} WIB</span>
+    stack.innerHTML = `
+      <div class="fir-alert-card ${isMin ? "minimized" : ""}">
+        <div class="fir-alert-bar" id="firAlertToggleBar" title="Klik untuk lipat / buka daftar">
+          <span class="fir-toast-badge">
+            <span class="fir-toast-dot"></span>
+            MILITER ASING DI FIR (${activeList.length})
+          </span>
+          <span class="fir-alert-caret">${isMin ? "▸" : "▾"}</span>
+        </div>
+        <div class="fir-alert-list">${rowsHtml}</div>
       </div>
     `;
 
-    const dismiss = () => {
-      toast.classList.add("closing");
-      setTimeout(() => toast.remove(), 220);
-    };
-
-    toast.querySelector(".fir-toast-close")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      dismiss();
-    });
-    toast.querySelector(".fir-toast-track")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const liveFlight = allFlightsAll.find(x => x.icao24 === flight.icao24)
-        || allFlightsRaw.find(x => x.icao24 === flight.icao24)
-        || flight;
-      selectTarget(liveFlight, true);
-      dismiss();
+    stack.querySelector("#firAlertToggleBar")?.addEventListener("click", () => {
+      foreignMilFirState.minimized = !foreignMilFirState.minimized;
+      renderPersistentForeignMilAlert(activeList);
     });
 
-    stack.appendChild(toast);
-    setTimeout(dismiss, 18000);
+    stack.querySelectorAll(".fir-alert-row").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const icao = btn.dataset.icao;
+        const target = activeList.find(x => x.icao24 === icao)
+          || allFlightsAll.find(x => x.icao24 === icao)
+          || allFlightsRaw.find(x => x.icao24 === icao);
+        if (target) selectTarget(target, true);
+      });
+    });
   }
 
   function sendBrowserForeignMilNotification(flight) {
@@ -2240,6 +2248,7 @@
     if (!Array.isArray(flights)) return;
     const now = Date.now();
     const currentInFir = new Set();
+    const activeForeignList = [];
     const newlyDetected = [];
 
     for (let i = 0; i < flights.length; i++) {
@@ -2252,6 +2261,8 @@
       if (!isForeignMilInFir) continue;
 
       currentInFir.add(f.icao24);
+      activeForeignList.push(f);
+
       const lastTs = foreignMilFirState.lastNotifiedAt.get(f.icao24) || 0;
       const wasActive = foreignMilFirState.activeSet.has(f.icao24);
       if (!wasActive && (now - lastTs) >= foreignMilFirState.cooldownMs) {
@@ -2267,10 +2278,12 @@
     }
     foreignMilFirState.activeSet = currentInFir;
 
+    // Keep compact alert HUD continuously active & live-updated while any foreign military is in FIR
+    renderPersistentForeignMilAlert(activeForeignList);
+
     if (newlyDetected.length > 0) {
       SoundFX.playEmergencyAlarm();
       newlyDetected.slice(0, 3).forEach((f) => {
-        showForeignMilToast(f);
         sendBrowserForeignMilNotification(f);
       });
     }
