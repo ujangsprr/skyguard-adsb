@@ -1206,14 +1206,24 @@
     visibleFlights.forEach(flight => {
       currentIcaos.add(flight.icao24);
       const isSelected = flight.icao24 === selectedIcao;
+      const isForeignMilInFir = Boolean(
+        flight.is_military && flight.in_fir_indonesia && flight.country && flight.country.toLowerCase() !== "indonesia"
+      );
+      const hasCritical = Boolean(flight.is_emergency || flight.max_severity === "critical" || isForeignMilInFir);
+      const isDrone = (flight.category || "").toLowerCase() === "drone";
+      const zOffset = isSelected
+        ? 3000
+        : (hasCritical ? 2500 : (isDrone ? 1500 : (flight.is_military ? 800 : 100)));
+
       const icon = AircraftIcons.createMarkerIcon(flight, isSelected);
 
       if (markersMap.has(flight.icao24)) {
         const marker = markersMap.get(flight.icao24);
         marker.setLatLng([flight.lat, flight.lon]);
         marker.setIcon(icon);
+        marker.setZIndexOffset(zOffset);
       } else {
-        const marker = L.marker([flight.lat, flight.lon], { icon, zIndexOffset: isSelected ? 1000 : 100 });
+        const marker = L.marker([flight.lat, flight.lon], { icon, zIndexOffset: zOffset });
         marker.on("click", (e) => {
           L.DomEvent.stopPropagation(e);
           selectTarget(flight);

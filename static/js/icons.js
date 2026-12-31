@@ -228,11 +228,15 @@ const AircraftIcons = (() => {
     const strokeWidth  = hasCritical ? "1.2" : (isSelected ? "0.8" : "0.5");
     const opacity      = (isSelected || hasCritical) ? 1 : 0.96;
 
-    // Detection badge
+    // Detection badge (compact, elegant highlight for Foreign Military in FIR)
     let detectionBadgeHtml = "";
     if (hasCritical) {
-      const label = flight.emergency_type || "EMERGENCY";
-      detectionBadgeHtml = `<div class="marker-alert-tag critical">⚠️ ${label}</div>`;
+      const rawLabel = (flight.emergency_type || "EMERGENCY").toUpperCase();
+      if (rawLabel.includes("FOREIGN MIL")) {
+        detectionBadgeHtml = `<div class="marker-alert-tag critical foreign-mil-pill"><span class="fm-pulse-dot"></span>MIL ASING</div>`;
+      } else {
+        detectionBadgeHtml = `<div class="marker-alert-tag critical">⚠ ${rawLabel}</div>`;
+      }
     } else if (hasWarning && flight.detections && flight.detections.length > 0) {
       const warnDet = flight.detections.find(d => d.severity === "warning") || flight.detections[0];
       detectionBadgeHtml = `<div class="marker-alert-tag warning">⚡ ${warnDet.label}</div>`;
