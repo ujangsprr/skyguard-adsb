@@ -33,6 +33,8 @@ services:
       # Persist SkyGuard SQLite DB (data/skyguard.db) & API credentials (OpenSky + Pushbuild)
       - ./data:/app/data
       - ./credentials.json:/app/credentials.json
+      # Live-mount frontend static assets so UI updates apply instantly on git pull without rebuild
+      - ./static:/app/static:ro
     networks:
       - skyguard-net
 
@@ -42,3 +44,4 @@ volumes:
 networks:
   skyguard-net:
     driver: bridge
+
