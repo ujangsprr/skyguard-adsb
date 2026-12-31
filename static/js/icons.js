@@ -228,12 +228,21 @@ const AircraftIcons = (() => {
     const strokeWidth  = hasCritical ? "1.2" : (isSelected ? "0.8" : "0.5");
     const opacity      = (isSelected || hasCritical) ? 1 : 0.96;
 
-    // Detection badge (compact, elegant highlight for Foreign Military in FIR)
+    const cleanCs = (flight.callsign || "").trim();
+    const validCs = cleanCs && cleanCs.toUpperCase() !== "NO CALL" && cleanCs.toUpperCase() !== "N/A" ? cleanCs : "";
+    const cleanTc = (flight.type_code || "").trim();
+    const validTc = cleanTc && cleanTc.toUpperCase() !== "N/A" ? cleanTc : "";
+    const labelText = validCs || flight.flight_number || flight.registration || validTc || (isDrone ? "UAV" : "");
+
+    // Detection badge (single unified pill for Foreign Military in FIR so it NEVER overlaps the callsign badge)
     let detectionBadgeHtml = "";
+    let hideCallsignForForeignMil = false;
     if (hasCritical) {
       const rawLabel = (flight.emergency_type || "EMERGENCY").toUpperCase();
       if (rawLabel.includes("FOREIGN MIL")) {
-        detectionBadgeHtml = `<div class="marker-alert-tag critical foreign-mil-pill"><span class="fm-pulse-dot"></span>MIL ASING</div>`;
+        hideCallsignForForeignMil = true;
+        const idSuffix = labelText ? ` · ${labelText}` : "";
+        detectionBadgeHtml = `<div class="marker-alert-tag critical foreign-mil-pill"><span class="fm-pulse-dot"></span>MIL ASING${idSuffix}</div>`;
       } else {
         detectionBadgeHtml = `<div class="marker-alert-tag critical">⚠ ${rawLabel}</div>`;
       }
@@ -257,10 +266,6 @@ const AircraftIcons = (() => {
       iconInnerSvg = `<path d="${path}" fill="${color}" stroke="${strokeColor}" stroke-width="${strokeWidth}" opacity="${opacity}"/>`;
     }
 
-    const labelText = (flight.callsign && flight.callsign !== "NO CALL")
-      ? flight.callsign
-      : (flight.flight_number || flight.registration || (isDrone ? "UAV" : ""));
-
     const isForeignMil = flight.is_military && flight.country && flight.country !== "Indonesia";
     let badgeIconHtml = "";
     if (isDrone) {
@@ -279,7 +284,7 @@ const AircraftIcons = (() => {
           ${ringSvg}
           ${iconInnerSvg}
         </svg>
-        ${labelText
+        ${(labelText && !hideCallsignForForeignMil)
           ? `<div class="marker-callsign-badge ${isDrone ? 'drone-badge' : (flight.is_military ? 'military-badge' : 'commercial-badge')} ${isForeignMil ? 'foreign-mil-badge' : ''} ${hasCritical ? 'emergency-badge' : ''}">${badgeIconHtml}<span>${labelText}</span></div>`
           : ""}
         ${detectionBadgeHtml}
