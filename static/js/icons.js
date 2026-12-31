@@ -159,6 +159,21 @@ const AircraftIcons = (() => {
     const hasCritical = flight.is_emergency || flight.max_severity === "critical";
     const hasWarning  = flight.max_severity === "warning";
 
+    // Infer 2-letter IATA airline code from explicit field or 3-letter ICAO callsign prefix
+    const ICAO_TO_IATA = {
+      GIA: "GA", LNI: "JT", BTK: "ID", CTV: "QG", SIA: "SQ", TGW: "TR", MAS: "MH",
+      AXM: "AK", XAX: "D7", SJY: "SJ", WON: "IW", PAS: "IP", SAJ: "IU", TNU: "8B",
+      CPA: "CX", UAE: "EK", QFA: "QF", JST: "JQ", THA: "TG", HVN: "VN", VJC: "VJ",
+      CAL: "CI", EVA: "BR", CSN: "CZ", CES: "MU", CXA: "MF", RBA: "BI", PAL: "PR",
+      AIQ: "FD", TLM: "SL", MXD: "OD", FFM: "FY", IGO: "6E", ALK: "UL", OMA: "WY",
+      SJX: "JX", HKE: "UO", CHH: "HU", BTN: "KB", MMA: "8M", CBJ: "JD", SJV: "IU"
+    };
+    let iata = (flight.airline_iata || "").trim().toUpperCase();
+    if (!iata && !flight.is_military && flight.callsign) {
+      const p3 = flight.callsign.trim().toUpperCase().slice(0, 3);
+      if (ICAO_TO_IATA[p3]) iata = ICAO_TO_IATA[p3];
+    }
+
     let color;
     if (hasCritical) {
       color = "#ef4444";
@@ -233,14 +248,28 @@ const AircraftIcons = (() => {
       iconInnerSvg = `<path d="${path}" fill="${color}" stroke="${strokeColor}" stroke-width="${strokeWidth}" opacity="${opacity}"/>`;
     }
 
+    const labelText = (flight.callsign && flight.callsign !== "NO CALL")
+      ? flight.callsign
+      : (flight.flight_number || flight.registration || "");
+
+    const isForeignMil = flight.is_military && flight.country && flight.country !== "Indonesia";
+    let badgeIconHtml = "";
+    if (isForeignMil) {
+      badgeIconHtml = `<span class="plane-mil-foreign" aria-hidden="true">◆</span>`;
+    } else if (flight.is_military) {
+      badgeIconHtml = `<span class="plane-mil-ri" aria-hidden="true">★</span>`;
+    } else if (iata && /^[A-Z0-9]{2}$/.test(iata)) {
+      badgeIconHtml = `<img class="plane-airline-logo" src="/api/airline-logo/${encodeURIComponent(iata)}" alt="" loading="lazy" onerror="this.remove()" />`;
+    }
+
     const svgHtml = `
       <div class="radar-marker-container ${markerClass} ${hasCritical ? 'is-critical-marker' : ''} ${isSelected ? 'is-selected' : ''}" style="width:${size}px; height:${size}px;">
         <svg viewBox="0 0 24 24" class="radar-plane-svg" style="transform:rotate(${heading}deg); width:100%; height:100%; ${glowFilter}">
           ${ringSvg}
           ${iconInnerSvg}
         </svg>
-        ${flight.callsign && flight.callsign !== "NO CALL"
-          ? `<div class="marker-callsign-badge ${flight.is_military ? '' : 'commercial-badge'} ${hasCritical ? 'emergency-badge' : ''}">${flight.callsign}</div>`
+        ${labelText
+          ? `<div class="marker-callsign-badge ${flight.is_military ? 'military-badge' : 'commercial-badge'} ${isForeignMil ? 'foreign-mil-badge' : ''} ${hasCritical ? 'emergency-badge' : ''}">${badgeIconHtml}<span>${labelText}</span></div>`
           : ""}
         ${detectionBadgeHtml}
       </div>

@@ -1925,3 +1925,87 @@ body {
   color: #047857;
 }
 
+/* ==========================================================================
+   10. Feniks-Style Always-Visible Aircraft Logo + Flight Code Label on Map
+   ========================================================================== */
+.marker-callsign-badge {
+  top: calc(100% + 1px) !important;
+  left: 50%;
+  transform: translateX(-50%) !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  opacity: 0.94 !important;
+  visibility: visible !important;
+  background: rgba(11, 17, 32, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  color: #f1f5f9;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.2px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.marker-callsign-badge.military-badge {
+  border-color: rgba(250, 204, 21, 0.55);
+  background: rgba(15, 23, 42, 0.92);
+}
+
+.marker-callsign-badge.foreign-mil-badge {
+  border-color: rgba(239, 68, 68, 0.72);
+  background: rgba(69, 10, 10, 0.9);
+  color: #fecaca;
+}
+
+.radar-marker-container.is-selected .marker-callsign-badge {
+  border-color: #facc15 !important;
+  background: rgba(15, 23, 42, 0.98) !important;
+  color: #fef08a !important;
+  opacity: 1 !important;
+}
+
+.plane-airline-logo {
+  width: 13px;
+  height: 13px;
+  border-radius: 2px;
+  object-fit: contain;
+  background: #ffffff;
+  padding: 1px;
+  flex-shrink: 0;
+}
+
+.plane-mil-ri {
+  color: #facc15;
+  font-size: 9.5px;
+  line-height: 1;
+}
+
+.plane-mil-foreign {
+  color: #f87171;
+  font-size: 9.5px;
+  line-height: 1;
+}
+
+:root[data-theme="light"] .marker-callsign-badge {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: #cbd5e1;
+  color: #0f172a;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+}
+
+:root[data-theme="light"] .marker-callsign-badge.foreign-mil-badge {
+  background: #fef2f2;
+  border-color: #f87171;
+  color: #991b1b;
+}
+
+:root[data-theme="light"] .radar-marker-container.is-selected .marker-callsign-badge {
+  background: #0f172a !important;
+  border-color: #0284c7 !important;
+  color: #ffffff !important;
+}
+

@@ -168,6 +168,7 @@
 
     return {
       version: 8,
+      glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
       projection: { type: "globe" },
       sky: {
         "sky-color": "#091529",
@@ -504,7 +505,18 @@
           "icon-pitch-alignment": "map",
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
+          "text-field": ["step", ["zoom"], "", 3.2, ["get", "callsign"]],
+          "text-font": ["Open Sans Semibold"],
+          "text-size": 10,
+          "text-offset": [0, 1.55],
+          "text-anchor": "top",
+          "text-optional": true,
           "symbol-sort-key": ["get", "sortKey"]
+        },
+        paint: {
+          "text-color": "#f8fafc",
+          "text-halo-color": "#020617",
+          "text-halo-width": 1.4
         }
       });
     }
