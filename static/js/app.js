@@ -786,13 +786,23 @@
 
       SoundFX.playRadarBeep();
 
-      // Emergency & Detection Alerts Banner
+      // Emergency & Detection Alerts Banner (exclude foreign_mil_fir to avoid redundancy with dedicated bottom-right HUD)
       const emergencyBanner = document.getElementById("emergencyBanner");
       const emergencyText = document.getElementById("emergencyBannerText");
       const emergencySub = document.getElementById("emergencyBannerSub");
 
-      const criticalAlerts = (stats.alerts || []).filter(a => a.severity === "critical");
-      const totalAlerts = (stats.alerts || []).length;
+      const nonFirAlerts = (stats.alerts || []).filter(a => {
+        const lbl = (a.label || "").toUpperCase();
+        return a.type !== "foreign_mil_fir" && !lbl.includes("FOREIGN MIL IN FIR");
+      });
+      const criticalAlerts = nonFirAlerts.filter(a => a.severity === "critical");
+      const totalAlerts = nonFirAlerts.length;
+
+      const formatBannerCs = (a) => {
+        const cs = (a.callsign || "").trim();
+        if (cs && cs.toUpperCase() !== "N/A" && cs.toUpperCase() !== "NO CALL") return cs;
+        return (a.icao24 || "TARGET").toUpperCase();
+      };
 
       if (criticalAlerts.length > 0) {
         const topAlert = criticalAlerts[0];
@@ -802,7 +812,7 @@
           emergencyBanner.style.borderColor = "";
           emergencyBanner.classList.add("is-critical");
           emergencyBanner.classList.remove("is-warning");
-          if (emergencyText) emergencyText.textContent = `${topAlert.callsign}: ${topAlert.label}`;
+          if (emergencyText) emergencyText.textContent = `${formatBannerCs(topAlert)}: ${topAlert.label}`;
           if (emergencySub) emergencySub.textContent = criticalAlerts.length > 1 ? `+${criticalAlerts.length - 1} MORE` : "TRACK";
           emergencyBanner.onclick = () => {
             const target = allFlights.find(f => f.icao24 === topAlert.icao24);
@@ -811,14 +821,14 @@
         }
         SoundFX.playEmergencyAlarm();
       } else if (totalAlerts > 0) {
-        const topAlert = stats.alerts[0];
+        const topAlert = nonFirAlerts[0];
         if (emergencyBanner) {
           emergencyBanner.style.display = "flex";
           emergencyBanner.style.background = "";
           emergencyBanner.style.borderColor = "";
           emergencyBanner.classList.add("is-warning");
           emergencyBanner.classList.remove("is-critical");
-          if (emergencyText) emergencyText.textContent = `${topAlert.callsign}: ${topAlert.label}`;
+          if (emergencyText) emergencyText.textContent = `${formatBannerCs(topAlert)}: ${topAlert.label}`;
           if (emergencySub) emergencySub.textContent = "TRACK";
           emergencyBanner.onclick = () => {
             const target = allFlights.find(f => f.icao24 === topAlert.icao24);
