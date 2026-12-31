@@ -829,7 +829,7 @@
     if (flightMode === 'military') {
       allFlights = allFlightsRaw;
     } else if (flightMode === 'commercial') {
-      allFlights = allFlightsAll.filter(f => f.is_commercial);
+      allFlights = allFlightsAll.filter(f => !f.is_military);
     } else { // 'all'
       allFlights = allFlightsAll;
     }

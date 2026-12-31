@@ -1901,6 +1901,7 @@ class MilitaryFlightService:
                 "fr24_sub_source": sub_src,
                 "category": sg_cat,
                 "is_military": is_mil,
+                "is_commercial": not is_mil,
                 "flight_type": "military" if is_mil else "commercial",
                 "in_fir_indonesia": in_fir_indo,
                 "fir_name": fir_name,
