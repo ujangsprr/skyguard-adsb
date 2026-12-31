@@ -12,6 +12,7 @@ Features:
 
 import os
 import sys
+import re
 import gzip
 import json
 import time
@@ -39,6 +40,27 @@ FIR_GEOJSON_FILE = os.path.join(BASE_DIR, "fir_indonesia.geojson")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
 PORT = 8080
+
+# Indonesia Outer Radar Perimeter Box (matches frontend INDONESIA_OUTER_BOX)
+# Only aircraft inside this box are fetched, processed, stored, or alerted.
+INDONESIA_BOX_SOUTH = -15.0
+INDONESIA_BOX_NORTH = 9.0
+INDONESIA_BOX_WEST = 89.0
+INDONESIA_BOX_EAST = 144.0
+
+def is_inside_indonesia_box(lat, lon):
+    """Return True if (lat, lon) lies inside the Indonesia Outer Radar Box."""
+    if lat is None or lon is None:
+        return False
+    try:
+        lat_f = float(lat)
+        lon_f = float(lon)
+    except (ValueError, TypeError):
+        return False
+    return (
+        INDONESIA_BOX_SOUTH <= lat_f <= INDONESIA_BOX_NORTH
+        and INDONESIA_BOX_WEST <= lon_f <= INDONESIA_BOX_EAST
+    )
 # OpenSky Daily Quota & Rate Limit Budgeting Engine
 # Quota Limit: 4,000 credits/day (OAuth2 Registered API Client)
 # Daily Reset Time: 00:00:00 UTC = 07:00:00 WIB (Pagi)
@@ -701,8 +723,6 @@ class AdsbLolSource:
     """
     GLOBAL_FEEDS = (
         ("mil", "https://api.adsb.lol/v2/mil"),
-        ("ladd", "https://api.adsb.lol/v2/ladd"),
-        ("pia", "https://api.adsb.lol/v2/pia"),
     )
     REGIONAL_POINTS = (
         ("Sumatera-Utara", "https://api.adsb.lol/v2/point/3.6/98.7/250"),
@@ -782,12 +802,19 @@ class AdsbLolSource:
                             h = str(ac.get("hex") or "").strip().lower()
                             if not h:
                                 continue
+                            ac_lat = ac.get("lat")
+                            ac_lon = ac.get("lon")
+                            if (ac_lat is None or ac_lon is None) and isinstance(ac.get("lastPosition"), dict):
+                                ac_lat = ac["lastPosition"].get("lat")
+                                ac_lon = ac["lastPosition"].get("lon")
+                            if not is_inside_indonesia_box(ac_lat, ac_lon):
+                                continue
                             existing = raw_by_hex.get(h)
                             if existing is None or (self._has_position(ac) and not self._has_position(existing)):
                                 raw_by_hex[h] = ac
                             if kind == "global" and tag == "mil":
                                 mil_by_hex[h] = raw_by_hex[h]
-                            elif kind == "regional" or (kind == "global" and tag in ("ladd", "pia")):
+                            elif kind == "regional":
                                 regional_by_hex[h] = raw_by_hex[h]
                     except Exception as e:
                         errors.append(f"{tag}: {e}")
@@ -946,6 +973,8 @@ class MilitaryFlightService:
             country = s[2] or "Unknown"
             lon = s[5]
             lat = s[6]
+            if not is_inside_indonesia_box(lat, lon):
+                continue
             baro_alt = s[7]
             on_ground = bool(s[8])
             velocity = s[9]
@@ -1181,7 +1210,11 @@ class MilitaryFlightService:
                 if token:
                     headers["Authorization"] = f"Bearer {token}"
 
-                url = "https://opensky-network.org/api/states/all"
+                url = (
+                    f"https://opensky-network.org/api/states/all"
+                    f"?lamin={INDONESIA_BOX_SOUTH}&lomin={INDONESIA_BOX_WEST}"
+                    f"&lamax={INDONESIA_BOX_NORTH}&lomax={INDONESIA_BOX_EAST}"
+                )
                 req = urllib.request.Request(url, headers=headers)
 
                 try:
@@ -1495,8 +1528,8 @@ class MilitaryFlightService:
         except (ValueError, TypeError):
             lat, lon = None, None
 
-        # Skip positionless Mode-S frames that cannot be plotted or clicked on the map
-        if lat is None or lon is None or not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        # Strictly ignore aircraft without valid coordinates or outside Indonesia Outer Box
+        if not is_inside_indonesia_box(lat, lon):
             return None
 
         # Altitude (feet) & on_ground
@@ -1789,6 +1822,8 @@ class MilitaryFlightService:
                 lat = float(lat)
                 lon = float(lon)
             except (TypeError, ValueError):
+                continue
+            if not is_inside_indonesia_box(lat, lon):
                 continue
 
             cs = str(item.get("callsign") or item.get("flight_number") or "").strip().upper()
