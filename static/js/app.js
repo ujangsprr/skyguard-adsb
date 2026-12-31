@@ -3281,32 +3281,38 @@
   }
 
   function setupGlobalSearch() {
-    const trigger = document.getElementById("btnGlobalSearch");
-    const backdrop = document.getElementById("globalSearchBackdrop");
+    const wrap = document.getElementById("globalSearchWrap");
+    const box = document.getElementById("globalSearchBox");
+    const dropdown = document.getElementById("globalSearchDropdown");
     const input = document.getElementById("globalSearchInput");
     const clearBtn = document.getElementById("btnGlobalSearchClear");
-    const closeBtn = document.getElementById("btnGlobalSearchClose");
+    const kbdHint = document.getElementById("globalSearchKbd");
     const resultsEl = document.getElementById("globalSearchResults");
     const tabBtns = document.querySelectorAll("#globalSearchTabs .gsearch-tab");
 
-    if (!backdrop || !input || !resultsEl) return;
+    if (!wrap || !dropdown || !input || !resultsEl) return;
 
     let activeScope = "all";
     let flatItems = [];
     let selectedIdx = 0;
+    let isOpen = false;
 
     function closeSearch() {
-      backdrop.style.display = "none";
+      isOpen = false;
+      dropdown.style.display = "none";
+      if (box) box.classList.remove("is-open");
+      if (kbdHint && !input.value) kbdHint.style.display = "";
     }
 
     async function openSearch() {
-      backdrop.style.display = "flex";
-      input.focus();
-      input.select();
+      isOpen = true;
+      dropdown.style.display = "flex";
+      if (box) box.classList.add("is-open");
+      if (kbdHint) kbdHint.style.display = "none";
       renderResults();
       if (!Array.isArray(globalAirportsCache)) {
         await ensureGlobalAirportsLoaded();
-        if (backdrop.style.display !== "none") renderResults();
+        if (isOpen) renderResults();
       }
     }
 
@@ -3479,21 +3485,29 @@
       });
     }
 
-    if (trigger) trigger.addEventListener("click", openSearch);
-    if (closeBtn) closeBtn.addEventListener("click", closeSearch);
+    input.addEventListener("focus", () => {
+      openSearch();
+    });
+
     if (clearBtn) {
-      clearBtn.addEventListener("click", () => {
+      clearBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
         input.value = "";
         input.focus();
         renderResults();
       });
     }
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) closeSearch();
+
+    // Close dropdown cleanly when clicking outside the search container
+    document.addEventListener("pointerdown", (e) => {
+      if (isOpen && !wrap.contains(e.target)) {
+        closeSearch();
+      }
     });
 
     tabBtns.forEach((tab) => {
-      tab.addEventListener("click", () => {
+      tab.addEventListener("click", (e) => {
+        e.stopPropagation();
         tabBtns.forEach((t) => t.classList.remove("active"));
         tab.classList.add("active");
         activeScope = tab.dataset.scope || "all";
@@ -3502,11 +3516,16 @@
       });
     });
 
-    input.addEventListener("input", renderResults);
+    input.addEventListener("input", () => {
+      if (!isOpen) openSearch();
+      else renderResults();
+    });
+
     input.addEventListener("keydown", (e) => {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        if (flatItems.length) {
+        if (!isOpen) openSearch();
+        else if (flatItems.length) {
           selectedIdx = (selectedIdx + 1) % flatItems.length;
           updateActiveHighlight();
         }
@@ -3518,24 +3537,30 @@
         }
       } else if (e.key === "Enter") {
         e.preventDefault();
-        if (flatItems[selectedIdx]) selectResultItem(flatItems[selectedIdx]);
+        if (flatItems[selectedIdx]) {
+          selectResultItem(flatItems[selectedIdx]);
+          input.blur();
+        }
       } else if (e.key === "Escape") {
         e.preventDefault();
         closeSearch();
+        input.blur();
       }
     });
 
-    // Global keyboard shortcut: Cmd+K / Ctrl+K or '/'
+    // Global keyboard shortcut: Cmd+K / Ctrl+K or '/' focuses top-bar search directly
     document.addEventListener("keydown", (e) => {
       const isCmdK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k";
       const tag = (document.activeElement?.tagName || "").toLowerCase();
       const inInput = tag === "input" || tag === "textarea" || tag === "select";
-      if (isCmdK || (!inInput && e.key === "/" && backdrop.style.display === "none")) {
+      if (isCmdK || (!inInput && e.key === "/" && !isOpen)) {
         e.preventDefault();
-        if (backdrop.style.display === "none") openSearch();
-        else closeSearch();
-      } else if (e.key === "Escape" && backdrop.style.display !== "none") {
+        input.focus();
+        input.select();
+        openSearch();
+      } else if (e.key === "Escape" && isOpen) {
         closeSearch();
+        input.blur();
       }
     });
   }

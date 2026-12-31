@@ -81,17 +81,38 @@
       <button class="mode-btn" data-mode="commercial" id="modeBtnCommercial">COMMERCIAL</button>
     </div>
 
-    <!-- Global Search Trigger (Cmd+K / Ctrl+K / /) -->
-    <button type="button" class="header-search-trigger" id="btnGlobalSearch"
-      title="Cari cepat pesawat, drone, bandara Indonesia, atau berita (⌘K / Ctrl+K)">
-      <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-        stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="11" cy="11" r="8" />
-        <line x1="21" y1="21" x2="16.65" y2="16.65" />
-      </svg>
-      <span class="header-search-placeholder">Cari pesawat, bandara, berita...</span>
-      <kbd class="header-search-kbd">⌘K</kbd>
-    </button>
+    <!-- Inline Live Global Search (No Modal — Drops Down Real-Time) -->
+    <div class="header-search-wrap" id="globalSearchWrap">
+      <div class="header-search-box" id="globalSearchBox">
+        <svg class="ui-ico header-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        <input type="text" id="globalSearchInput" class="header-search-input" autocomplete="off" spellcheck="false"
+          placeholder="Cari pesawat, drone, bandara, berita..."
+          aria-label="Cari pesawat, drone, bandara, atau berita" />
+        <button type="button" id="btnGlobalSearchClear" class="header-search-clear" style="display:none;"
+          title="Hapus pencarian">✕</button>
+        <kbd class="header-search-kbd" id="globalSearchKbd">⌘K</kbd>
+      </div>
+
+      <div class="gsearch-dropdown" id="globalSearchDropdown" style="display:none;" role="listbox"
+        aria-label="Hasil Pencarian Real-Time">
+        <div class="gsearch-tabs" id="globalSearchTabs">
+          <button type="button" class="gsearch-tab active" data-scope="all">Semua</button>
+          <button type="button" class="gsearch-tab" data-scope="flights">Pesawat &amp; Drone</button>
+          <button type="button" class="gsearch-tab" data-scope="airports">Bandara ID</button>
+          <button type="button" class="gsearch-tab" data-scope="news">Berita</button>
+        </div>
+        <div class="gsearch-results" id="globalSearchResults"></div>
+        <div class="gsearch-footer">
+          <span><kbd>↑</kbd><kbd>↓</kbd> Navigasi</span>
+          <span><kbd>Enter</kbd> Lacak</span>
+          <span><kbd>Esc</kbd> Tutup</span>
+        </div>
+      </div>
+    </div>
 
     <!-- Right-aligned Single-Line Toolbar -->
     <div class="header-status-group">
@@ -876,37 +897,6 @@
       <div class="news-modal-footer">
         <button class="btn-news-save" id="btnSavePushbuildKey">Simpan &amp; Sinkronkan</button>
         <button class="btn-news-action" id="btnCancelPushbuildKey">Batal</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Global Command Search Modal (Pesawat, Drone, Bandara, Berita) -->
-  <div class="gsearch-backdrop" id="globalSearchBackdrop" style="display:none;" role="dialog" aria-modal="true"
-    aria-label="Pencarian Global SkyGuard">
-    <div class="gsearch-modal">
-      <div class="gsearch-input-row">
-        <svg class="gsearch-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8" />
-          <line x1="21" y1="21" x2="16.65" y2="16.65" />
-        </svg>
-        <input type="text" id="globalSearchInput" class="gsearch-input" autocomplete="off" spellcheck="false"
-          placeholder="Cari callsign, registrasi (PK-...), tipe (A400/B738), bandara (CGK/DPS), atau berita..." />
-        <button type="button" id="btnGlobalSearchClear" class="gsearch-clear-btn" style="display:none;"
-          title="Hapus pencarian">✕</button>
-        <button type="button" id="btnGlobalSearchClose" class="gsearch-esc-btn" title="Tutup (Esc)">ESC</button>
-      </div>
-      <div class="gsearch-tabs" id="globalSearchTabs">
-        <button type="button" class="gsearch-tab active" data-scope="all">Semua</button>
-        <button type="button" class="gsearch-tab" data-scope="flights">Pesawat &amp; Drone</button>
-        <button type="button" class="gsearch-tab" data-scope="airports">Bandara ID</button>
-        <button type="button" class="gsearch-tab" data-scope="news">Berita</button>
-      </div>
-      <div class="gsearch-results" id="globalSearchResults"></div>
-      <div class="gsearch-footer">
-        <span><kbd>↑</kbd><kbd>↓</kbd> Navigasi</span>
-        <span><kbd>Enter</kbd> Pilih &amp; Lacak</span>
-        <span><kbd>Esc</kbd> Tutup</span>
       </div>
     </div>
   </div>
