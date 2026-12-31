@@ -1527,7 +1527,28 @@
     fetchAircraftPhoto(flight);
   }
 
-  // Fetch and display aircraft photo from multi-provider backend (Planespotters, Airport-Data, HexDB, Wikimedia, Wikipedia)
+  // Fetch and display aircraft photo from multi-provider backend with zero stale-image bleed & smooth decode transition
+  let photoFetchSeq = 0;
+  let photoAbortCtrl = null;
+  const photoClientCache = new Map();
+
+  function preloadImageUrl(url) {
+    return new Promise((resolve, reject) => {
+      if (!url) return reject(new Error("Empty URL"));
+      const probe = new Image();
+      probe.decoding = "async";
+      probe.onload = () => {
+        if (typeof probe.decode === "function") {
+          probe.decode().then(() => resolve(url)).catch(() => resolve(url));
+        } else {
+          resolve(url);
+        }
+      };
+      probe.onerror = () => reject(new Error("Image failed"));
+      probe.src = url;
+    });
+  }
+
   async function fetchAircraftPhoto(flight) {
     const icao = typeof flight === "string" ? flight : (flight?.icao24 || "");
     const reg = typeof flight === "object" ? (flight.reg || flight.registration || "") : "";
@@ -1535,6 +1556,7 @@
     const model = typeof flight === "object" ? (flight.desc || "") : "";
     const category = typeof flight === "object" ? (flight.category || "") : "";
 
+    const photoCard = document.getElementById("targetPhotoCard");
     const photoImg = document.getElementById("targetPhotoImg");
     const photoPlaceholder = document.getElementById("targetPhotoPlaceholder");
     const photoStatus = document.getElementById("targetPhotoStatus");
@@ -1544,12 +1566,79 @@
 
     if (!photoImg || !photoPlaceholder) return;
 
-    // Reset to searching state
+    // Cancel any previous in-flight photo fetch immediately
+    const seq = ++photoFetchSeq;
+    if (photoAbortCtrl) {
+      try { photoAbortCtrl.abort(); } catch (e) {}
+    }
+    photoAbortCtrl = new AbortController();
+
+    // Immediately clear previous aircraft bitmap so it NEVER lingers when switching targets
+    photoImg.classList.remove("is-loaded");
     photoImg.style.display = "none";
-    photoImg.src = "";
+    photoImg.removeAttribute("src");
+    photoPlaceholder.classList.remove("is-hidden");
     photoPlaceholder.style.display = "flex";
-    if (photoStatus) photoStatus.textContent = "Searching multi-source aircraft photo...";
+    if (photoCard) photoCard.classList.add("is-loading");
+    if (photoStatus) photoStatus.textContent = "Memuat foto pesawat...";
     if (photoFooter) photoFooter.style.display = "none";
+
+    const showDecodedPhoto = async (data) => {
+      if (seq !== photoFetchSeq || icao !== selectedIcao) return;
+      if (!data || !data.has_photo || (!data.large && !data.thumbnail)) {
+        if (photoCard) photoCard.classList.remove("is-loading");
+        if (photoStatus) photoStatus.textContent = "Classified Sortie / No Photo on Record";
+        return;
+      }
+
+      let readyUrl = null;
+      try {
+        readyUrl = await preloadImageUrl(data.large || data.thumbnail);
+      } catch (e) {
+        if (data.thumbnail && data.thumbnail !== data.large) {
+          try {
+            readyUrl = await preloadImageUrl(data.thumbnail);
+          } catch (e2) {
+            readyUrl = null;
+          }
+        }
+      }
+
+      // Discard if user already switched to another aircraft while decoding
+      if (seq !== photoFetchSeq || icao !== selectedIcao) return;
+      if (photoCard) photoCard.classList.remove("is-loading");
+
+      if (!readyUrl) {
+        if (photoStatus) photoStatus.textContent = "Classified / Wireframe Profile";
+        return;
+      }
+
+      photoImg.src = readyUrl;
+      photoImg.style.display = "block";
+      window.requestAnimationFrame(() => {
+        if (seq !== photoFetchSeq || icao !== selectedIcao) return;
+        photoImg.classList.add("is-loaded");
+        photoPlaceholder.classList.add("is-hidden");
+        if (photoFooter) photoFooter.style.display = "flex";
+        if (photographer) {
+          const srcName = data.source || "Planespotters";
+          if (data.match_type === "model") {
+            photographer.textContent = `Ref. ${data.photographer || typeCode || "Model"} · ${srcName}`;
+          } else if (data.match_type === "category") {
+            photographer.textContent = `Ref. Aircraft · ${srcName}`;
+          } else {
+            photographer.textContent = `Photo © ${data.photographer || srcName} · ${srcName}`;
+          }
+        }
+        if (photoLink) photoLink.href = data.link || readyUrl;
+      });
+    };
+
+    const cacheKey = `${icao}|${reg}|${typeCode}|${category}`;
+    if (photoClientCache.has(cacheKey)) {
+      await showDecodedPhoto(photoClientCache.get(cacheKey));
+      return;
+    }
 
     try {
       const params = new URLSearchParams();
@@ -1559,50 +1648,24 @@
       if (category) params.set("cat", category);
       const qs = params.toString() ? `?${params.toString()}` : "";
 
-      const resp = await fetch(`/api/aircraft-photo/${encodeURIComponent(icao)}${qs}`);
+      const resp = await fetch(`/api/aircraft-photo/${encodeURIComponent(icao)}${qs}`, {
+        signal: photoAbortCtrl.signal
+      });
+      if (seq !== photoFetchSeq || icao !== selectedIcao) return;
       if (!resp.ok) {
+        if (photoCard) photoCard.classList.remove("is-loading");
         if (photoStatus) photoStatus.textContent = "Classified / Wireframe Profile";
         return;
       }
       const data = await resp.json();
-      // A slower response for a previously selected aircraft must not replace
-      // the details currently on screen.
-      if (icao !== selectedIcao) return;
-      if (data.has_photo && (data.large || data.thumbnail)) {
-        let triedFallback = false;
-        photoImg.onload = () => {
-          photoPlaceholder.style.display = "none";
-          photoImg.style.display = "block";
-          if (photoFooter) photoFooter.style.display = "flex";
-          if (photographer) {
-            const srcName = data.source || "Planespotters";
-            if (data.match_type === "model") {
-              photographer.textContent = `Ref. ${data.photographer || typeCode || "Model"} · ${srcName}`;
-            } else if (data.match_type === "category") {
-              photographer.textContent = `Ref. Aircraft · ${srcName}`;
-            } else {
-              photographer.textContent = `Photo © ${data.photographer || srcName} · ${srcName}`;
-            }
-          }
-          if (photoLink) photoLink.href = data.link || data.large || data.thumbnail;
-        };
-        photoImg.onerror = () => {
-          if (!triedFallback && data.thumbnail && data.thumbnail !== photoImg.src) {
-            triedFallback = true;
-            photoImg.src = data.thumbnail;
-            return;
-          }
-          photoPlaceholder.style.display = "flex";
-          if (photoStatus) photoStatus.textContent = "Classified / Wireframe Profile";
-          photoImg.style.display = "none";
-        };
-        photoImg.src = data.large || data.thumbnail;
-      } else {
-        photoPlaceholder.style.display = "flex";
-        if (photoStatus) photoStatus.textContent = "Classified Sortie / No Photo on Record";
+      if (data && data.has_photo) {
+        photoClientCache.set(cacheKey, data);
       }
+      await showDecodedPhoto(data);
     } catch (err) {
-      photoPlaceholder.style.display = "flex";
+      if (err && err.name === "AbortError") return;
+      if (seq !== photoFetchSeq || icao !== selectedIcao) return;
+      if (photoCard) photoCard.classList.remove("is-loading");
       if (photoStatus) photoStatus.textContent = "Photo service unavailable";
     }
   }

@@ -681,6 +681,59 @@ body {
   box-shadow: var(--shadow-sm);
 }
 
+.target-photo-wrapper {
+  position: relative;
+  overflow: hidden;
+}
+
+.target-photo-img {
+  opacity: 0;
+  transform: scale(1.03);
+  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.target-photo-img.is-loaded {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.target-photo-placeholder {
+  transition: opacity 0.2s ease;
+}
+
+.target-photo-placeholder.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+
+/* Sleek radar shimmer while switching between aircraft photos */
+.target-photo-card.is-loading .target-photo-wrapper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(56, 189, 248, 0.09) 45%,
+    rgba(148, 163, 184, 0.14) 50%,
+    rgba(56, 189, 248, 0.09) 55%,
+    transparent 80%
+  );
+  background-size: 220% 100%;
+  animation: photoShimmer 1.15s linear infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+@keyframes photoShimmer {
+  0%   { background-position: 180% 0; }
+  100% { background-position: -180% 0; }
+}
+
 .target-route-card,
 .telemetry-grid .tel-card {
   background: var(--bg-card);
