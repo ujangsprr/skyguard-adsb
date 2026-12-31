@@ -108,24 +108,24 @@
     return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
   }
 
-  // AirNav RadarBox Signature Gold -> Amber -> Orange altitude bands + Red selected target
+  // Soft Yellow -> Gold -> Warm Yellow-Orange altitude bands + Red selected target
   const ALT_BANDS = [
     ["gnd", "#94a3b8"],
-    ["a1",  "#ffe94d"], // < 5,000 ft (RadarBox lemon-gold)
-    ["a2",  "#ffd21e"], // 5k - 15k ft (RadarBox classic gold)
-    ["a3",  "#ffb300"], // 15k - 25k ft (aviation amber)
-    ["a4",  "#ff8c00"], // 25k - 35k ft (deep amber-orange)
-    ["a5",  "#f96302"]  // > 35,000 ft (rich sunset orange)
+    ["a1",  "#fff59d"], // < 5,000 ft (soft light yellow)
+    ["a2",  "#ffee58"], // 5k - 15k ft (bright canary yellow)
+    ["a3",  "#ffd54f"], // 15k - 25k ft (classic aviation gold)
+    ["a4",  "#ffc107"], // 25k - 35k ft (warm golden amber)
+    ["a5",  "#ffa726"]  // > 35,000 ft (soft yellow-orange)
   ];
 
   function getAltBand(altFt, onGround) {
     if (onGround) return ["gnd", "#94a3b8"];
-    if (altFt == null) return ["a2", "#ffd21e"];
-    if (altFt < 5000)  return ["a1", "#ffe94d"];
-    if (altFt < 15000) return ["a2", "#ffd21e"];
-    if (altFt < 25000) return ["a3", "#ffb300"];
-    if (altFt < 35000) return ["a4", "#ff8c00"];
-    return ["a5", "#f96302"];
+    if (altFt == null) return ["a3", "#ffd54f"];
+    if (altFt < 5000)  return ["a1", "#fff59d"];
+    if (altFt < 15000) return ["a2", "#ffee58"];
+    if (altFt < 25000) return ["a3", "#ffd54f"];
+    if (altFt < 35000) return ["a4", "#ffc107"];
+    return ["a5", "#ffa726"];
   }
 
   function registerAll2DIcons() {

@@ -58,12 +58,12 @@ const AircraftIcons = (() => {
    */
   function getAltitudeColor(altFt, onGround) {
     if (onGround) return "#94a3b8";
-    if (altFt === null || altFt === undefined) return "#ffd21e";
-    if (altFt < 5000)  return "#ffe94d"; // RadarBox bright lemon-gold (< 5,000 ft)
-    if (altFt < 15000) return "#ffd21e"; // RadarBox classic gold (5k - 15k ft)
-    if (altFt < 25000) return "#ffb300"; // Aviation amber-gold (15k - 25k ft)
-    if (altFt < 35000) return "#ff8c00"; // Deep amber-orange (25k - 35k ft)
-    return "#f96302";                    // Rich sunset orange (> 35,000 ft)
+    if (altFt === null || altFt === undefined) return "#ffd54f";
+    if (altFt < 5000)  return "#fff59d"; // Soft light yellow (< 5,000 ft)
+    if (altFt < 15000) return "#ffee58"; // Bright canary yellow (5k - 15k ft)
+    if (altFt < 25000) return "#ffd54f"; // Classic aviation gold (15k - 25k ft)
+    if (altFt < 35000) return "#ffc107"; // Warm golden amber (25k - 35k ft)
+    return "#ffa726";                    // Soft yellow-orange (> 35,000 ft)
   }
 
   /**
