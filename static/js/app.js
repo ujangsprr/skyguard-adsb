@@ -2348,6 +2348,7 @@
     });
 
     setupPushbuildEvents();
+    setupGlobalSearch();
 
     countdownTimer = setInterval(() => {
       if (!isPollingActive) return;
@@ -3258,6 +3259,285 @@
         if (e.target === backdrop) closePushbuildConfigModal();
       });
     }
+  }
+
+  // =========================================================================
+  // Global Search Spotlight (Pesawat & Drone, 685 Bandara Indonesia, Berita)
+  // =========================================================================
+  let globalAirportsCache = null;
+
+  async function ensureGlobalAirportsLoaded() {
+    if (Array.isArray(globalAirportsCache)) return globalAirportsCache;
+    try {
+      const resp = await fetch("/api/airports-indonesia");
+      if (resp.ok) {
+        const payload = await resp.json();
+        globalAirportsCache = Array.isArray(payload) ? payload : (payload.airports || []);
+        return globalAirportsCache;
+      }
+    } catch (e) {}
+    globalAirportsCache = [];
+    return globalAirportsCache;
+  }
+
+  function setupGlobalSearch() {
+    const trigger = document.getElementById("btnGlobalSearch");
+    const backdrop = document.getElementById("globalSearchBackdrop");
+    const input = document.getElementById("globalSearchInput");
+    const clearBtn = document.getElementById("btnGlobalSearchClear");
+    const closeBtn = document.getElementById("btnGlobalSearchClose");
+    const resultsEl = document.getElementById("globalSearchResults");
+    const tabBtns = document.querySelectorAll("#globalSearchTabs .gsearch-tab");
+
+    if (!backdrop || !input || !resultsEl) return;
+
+    let activeScope = "all";
+    let flatItems = [];
+    let selectedIdx = 0;
+
+    function closeSearch() {
+      backdrop.style.display = "none";
+    }
+
+    async function openSearch() {
+      backdrop.style.display = "flex";
+      input.focus();
+      input.select();
+      renderResults();
+      if (!Array.isArray(globalAirportsCache)) {
+        await ensureGlobalAirportsLoaded();
+        if (backdrop.style.display !== "none") renderResults();
+      }
+    }
+
+    function selectResultItem(item) {
+      if (!item) return;
+      closeSearch();
+      if (item.kind === "flight") {
+        const f = item.data;
+        if (flightMode === "military" && !f.is_military) switchFlightMode("all");
+        else if (flightMode === "commercial" && f.is_military) switchFlightMode("all");
+        selectTarget(f, true);
+      } else if (item.kind === "airport") {
+        const ap = item.data;
+        const lat = Number(ap.latitude ?? ap.lat);
+        const lon = Number(ap.longitude ?? ap.lon);
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          // Turn ON airport layer so user sees the pin clearly
+          const btnAp = document.getElementById("btnToggleAirports");
+          if (btnAp && !btnAp.classList.contains("active")) btnAp.click();
+          if (currentMapView === "3d") {
+            window.SkyGuardGlobe3D?.flyTo(lat, lon, 7.5, 0);
+          } else if (map) {
+            map.flyTo([lat, lon], 10, { duration: 0.9 });
+          }
+        }
+      } else if (item.kind === "news") {
+        openArticleDetail(item.data);
+      }
+    }
+
+    function updateActiveHighlight() {
+      const rows = resultsEl.querySelectorAll(".gsearch-item");
+      rows.forEach((r, i) => {
+        const isAct = i === selectedIdx;
+        r.classList.toggle("is-active", isAct);
+        if (isAct) r.scrollIntoView({ block: "nearest" });
+      });
+    }
+
+    function renderResults() {
+      const q = (input.value || "").trim().toLowerCase();
+      if (clearBtn) clearBtn.style.display = q ? "inline-flex" : "none";
+
+      const poolFlights = (allFlightsAll && allFlightsAll.length) ? allFlightsAll : allFlights;
+      const poolAirports = Array.isArray(globalAirportsCache) ? globalAirportsCache : [];
+      const poolNews = Array.isArray(newsState.articles) ? newsState.articles : [];
+
+      let matchedFlights = [];
+      let matchedAirports = [];
+      let matchedNews = [];
+
+      if (activeScope === "all" || activeScope === "flights") {
+        if (!q) {
+          // Quick suggestions: drones, foreign military in FIR, then highest-priority flights
+          matchedFlights = [...poolFlights]
+            .sort((a, b) => (
+              ((b.category === "drone" ? 1 : 0) - (a.category === "drone" ? 1 : 0)) ||
+              ((b.max_severity === "critical" ? 1 : 0) - (a.max_severity === "critical" ? 1 : 0)) ||
+              ((b.is_military ? 1 : 0) - (a.is_military ? 1 : 0)) ||
+              ((b.in_fir_indonesia ? 1 : 0) - (a.in_fir_indonesia ? 1 : 0))
+            ))
+            .slice(0, activeScope === "flights" ? 12 : 5);
+        } else {
+          matchedFlights = poolFlights.filter((f) => {
+            const hay = `${f.callsign || ""} ${f.flight_number || ""} ${f.reg || ""} ${f.registration || ""} ${f.icao24 || ""} ${f.type_code || ""} ${f.desc || ""} ${f.operator || ""} ${f.country || ""} ${f.origin || ""} ${f.destination || ""} ${f.fir_name || ""} ${f.category || ""}`.toLowerCase();
+            return hay.includes(q);
+          }).slice(0, activeScope === "flights" ? 18 : 6);
+        }
+      }
+
+      if (activeScope === "all" || activeScope === "airports") {
+        if (!q) {
+          const topCodes = new Set(["CGK", "DPS", "SUB", "UPG", "KNO", "HLP"]);
+          matchedAirports = poolAirports.filter(ap => topCodes.has((ap.iata || "").toUpperCase())).slice(0, activeScope === "airports" ? 12 : 4);
+        } else {
+          matchedAirports = poolAirports.filter((ap) => {
+            const hay = `${ap.iata || ""} ${ap.icao || ""} ${ap.ident || ""} ${ap.name || ""} ${ap.municipality || ""} ${ap.city || ""} ${ap.region || ""}`.toLowerCase();
+            return hay.includes(q);
+          }).slice(0, activeScope === "airports" ? 18 : 5);
+        }
+      }
+
+      if (activeScope === "all" || activeScope === "news") {
+        if (!q) {
+          matchedNews = poolNews.slice(0, activeScope === "news" ? 10 : 3);
+        } else {
+          matchedNews = poolNews.filter((art) => {
+            const hay = `${art.title || ""} ${art.media || ""} ${art.summary || ""}`.toLowerCase();
+            return hay.includes(q);
+          }).slice(0, activeScope === "news" ? 12 : 4);
+        }
+      }
+
+      flatItems = [];
+      let html = "";
+
+      if (matchedFlights.length > 0) {
+        html += `<div class="gsearch-section-label">${q ? `Pesawat &amp; Drone (${matchedFlights.length})` : "Target Radar Unggulan"}</div>`;
+        matchedFlights.forEach((f) => {
+          const idx = flatItems.length;
+          flatItems.push({ kind: "flight", data: f });
+          const isDrone = (f.category || "").toLowerCase() === "drone";
+          const tagCls = isDrone ? "drone" : (f.is_military ? "mil" : "com");
+          const tagTxt = isDrone ? "UAV" : (f.is_military ? "MIL" : "COM");
+          const primaryId = (f.callsign && f.callsign !== "NO CALL" && f.callsign !== "N/A") ? f.callsign : (f.reg || f.type_code || f.icao24);
+          const altTxt = f.alt_ft != null ? `${Math.round(f.alt_ft).toLocaleString()} ft` : "—";
+          html += `
+            <button type="button" class="gsearch-item" data-idx="${idx}">
+              <span class="gsearch-badge ${tagCls}">${tagTxt}</span>
+              <div class="gsearch-main">
+                <div class="gsearch-title"><strong>${escapeHtml(primaryId)}</strong> ${f.type_code && f.type_code !== "N/A" ? `<span class="gsearch-sub-code">${escapeHtml(f.type_code)}</span>` : ""}</div>
+                <div class="gsearch-meta">${escapeHtml(f.operator || f.desc || "Aircraft")} · ${escapeHtml(f.country || "")}</div>
+              </div>
+              <span class="gsearch-right">${escapeHtml(altTxt)}</span>
+            </button>
+          `;
+        });
+      }
+
+      if (matchedAirports.length > 0) {
+        html += `<div class="gsearch-section-label">${q ? `Bandara Indonesia (${matchedAirports.length})` : "Bandara Utama Indonesia"}</div>`;
+        matchedAirports.forEach((ap) => {
+          const idx = flatItems.length;
+          flatItems.push({ kind: "airport", data: ap });
+          const code = ap.iata || ap.icao || ap.ident || "APT";
+          html += `
+            <button type="button" class="gsearch-item" data-idx="${idx}">
+              <span class="gsearch-badge apt">${escapeHtml(code)}</span>
+              <div class="gsearch-main">
+                <div class="gsearch-title"><strong>${escapeHtml(ap.name || "Bandara")}</strong></div>
+                <div class="gsearch-meta">${escapeHtml(ap.municipality || ap.city || ap.region || "Indonesia")}${ap.icao ? ` · ${escapeHtml(ap.icao)}` : ""}</div>
+              </div>
+              <span class="gsearch-right">Terbang ↗</span>
+            </button>
+          `;
+        });
+      }
+
+      if (matchedNews.length > 0) {
+        html += `<div class="gsearch-section-label">${q ? `Berita &amp; OSINT (${matchedNews.length})` : "Berita Terbaru"}</div>`;
+        matchedNews.forEach((art) => {
+          const idx = flatItems.length;
+          flatItems.push({ kind: "news", data: art });
+          html += `
+            <button type="button" class="gsearch-item" data-idx="${idx}">
+              <span class="gsearch-badge news">${art.region === "intl" ? "INTL" : "NEWS"}</span>
+              <div class="gsearch-main">
+                <div class="gsearch-title">${escapeHtml(art.title || "")}</div>
+                <div class="gsearch-meta">${escapeHtml(art.media || "")}${art.time_ago ? ` · ${escapeHtml(art.time_ago)}` : ""}</div>
+              </div>
+              <span class="gsearch-right">Baca ↗</span>
+            </button>
+          `;
+        });
+      }
+
+      if (!flatItems.length) {
+        html = `<div class="gsearch-empty">Tidak ditemukan hasil untuk "<strong>${escapeHtml(input.value)}</strong>". Coba callsign, registrasi (PK-...), kode bandara (CGK/DPS), atau kata kunci berita.</div>`;
+      }
+
+      resultsEl.innerHTML = html;
+      selectedIdx = 0;
+      updateActiveHighlight();
+
+      resultsEl.querySelectorAll(".gsearch-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = parseInt(btn.dataset.idx, 10);
+          selectResultItem(flatItems[idx]);
+        });
+      });
+    }
+
+    if (trigger) trigger.addEventListener("click", openSearch);
+    if (closeBtn) closeBtn.addEventListener("click", closeSearch);
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        input.value = "";
+        input.focus();
+        renderResults();
+      });
+    }
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) closeSearch();
+    });
+
+    tabBtns.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        tabBtns.forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        activeScope = tab.dataset.scope || "all";
+        renderResults();
+        input.focus();
+      });
+    });
+
+    input.addEventListener("input", renderResults);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (flatItems.length) {
+          selectedIdx = (selectedIdx + 1) % flatItems.length;
+          updateActiveHighlight();
+        }
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (flatItems.length) {
+          selectedIdx = (selectedIdx - 1 + flatItems.length) % flatItems.length;
+          updateActiveHighlight();
+        }
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (flatItems[selectedIdx]) selectResultItem(flatItems[selectedIdx]);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        closeSearch();
+      }
+    });
+
+    // Global keyboard shortcut: Cmd+K / Ctrl+K or '/'
+    document.addEventListener("keydown", (e) => {
+      const isCmdK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k";
+      const tag = (document.activeElement?.tagName || "").toLowerCase();
+      const inInput = tag === "input" || tag === "textarea" || tag === "select";
+      if (isCmdK || (!inInput && e.key === "/" && backdrop.style.display === "none")) {
+        e.preventDefault();
+        if (backdrop.style.display === "none") openSearch();
+        else closeSearch();
+      } else if (e.key === "Escape" && backdrop.style.display !== "none") {
+        closeSearch();
+      }
+    });
   }
 
   // App Initialization
