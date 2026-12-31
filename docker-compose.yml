@@ -1,0 +1,44 @@
+services:
+  feniks:
+    build:
+      context: ./feniks-flight-scraper-kit
+      dockerfile: Dockerfile
+    container_name: skyguard-feniks
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Jakarta
+    volumes:
+      # Persist SQLite flight trails & dynamically cached airline logos
+      - feniks_data:/app/data
+    expose:
+      - "8000"
+    networks:
+      - skyguard-net
+
+  skyguard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: skyguard-radar
+    restart: unless-stopped
+    depends_on:
+      feniks:
+        condition: service_started
+    environment:
+      - TZ=Asia/Jakarta
+      - FENIKS_API_URL=http://feniks:8000
+    ports:
+      - "8080:8080"
+    volumes:
+      # Persist SkyGuard SQLite DB (data/skyguard.db) & API credentials (OpenSky + Pushbuild)
+      - ./data:/app/data
+      - ./credentials.json:/app/credentials.json
+    networks:
+      - skyguard-net
+
+volumes:
+  feniks_data:
+
+networks:
+  skyguard-net:
+    driver: bridge
