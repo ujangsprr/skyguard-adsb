@@ -119,14 +119,18 @@
     // Persist (remove if matches system to avoid locking)
     try { localStorage.setItem('skyguard_theme', theme); } catch (e) {}
 
+    // Minimalist SVG icons matching header line-icon style
+    const SUN_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
+    const MOON_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
+
     // Update toggle button
     const icon = document.getElementById('themeToggleIcon');
     const text = document.getElementById('themeToggleText');
     if (theme === 'light') {
-      if (icon) icon.textContent = '🌙';
+      if (icon) icon.innerHTML = MOON_SVG;
       if (text) text.textContent = 'Dark';
     } else {
-      if (icon) icon.textContent = '☀️';
+      if (icon) icon.innerHTML = SUN_SVG;
       if (text) text.textContent = 'Light';
     }
 
@@ -2008,7 +2012,7 @@
       const icon = document.getElementById('themeToggleIcon');
       const text = document.getElementById('themeToggleText');
       if (currentTheme === 'light') {
-        if (icon) icon.textContent = '🌙';
+        if (icon) icon.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
         if (text) text.textContent = 'Dark';
         // Set active basemap button to "light"
         document.querySelectorAll(".basemap-btn").forEach(b => b.classList.remove("active"));
