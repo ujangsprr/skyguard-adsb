@@ -10,15 +10,16 @@
  */
 
 (() => {
-  // Region presets
+  // Indonesian Airspace Sector Presets (Feniks Style)
   const REGIONS = {
-    global: { lat: 20, lon: 0, zoom: 3 },
-    fir_indonesia: { lat: -2.5, lon: 118.0, zoom: 5 },
-    se_asia: { lat: 10.0, lon: 108.0, zoom: 5 },
-    europe: { lat: 50.0, lon: 14.0, zoom: 5 },
-    middle_east: { lat: 28.0, lon: 45.0, zoom: 5 },
-    north_america: { lat: 38.0, lon: -97.0, zoom: 4 },
-    asia_pacific: { lat: 20.0, lon: 130.0, zoom: 4 }
+    fir_indonesia: { lat: -3.0, lon: 116.5, zoom: 4.75 },
+    sumatera: { lat: 0.5, lon: 101.5, zoom: 6.25 },
+    jakarta: { lat: -6.18, lon: 106.75, zoom: 8.0 },
+    surabaya: { lat: -7.35, lon: 112.75, zoom: 8.0 },
+    bali: { lat: -8.65, lon: 115.25, zoom: 8.25 },
+    kalimantan: { lat: -0.5, lon: 114.5, zoom: 6.25 },
+    makassar: { lat: -5.05, lon: 119.55, zoom: 7.5 },
+    papua: { lat: -3.55, lon: 138.2, zoom: 6.75 }
   };
 
   // Basemap Tile Layers (Free, No Watermarks)
@@ -1944,10 +1945,6 @@
         document.querySelectorAll(".nav-pill-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         const regionKey = btn.dataset.region;
-        // Automatically disable Box ID restriction when jumping to global/foreign regions
-        if (regionKey !== "fir_indonesia" && filters.indoBoxOnly) {
-          setIndoBoxActive(false);
-        }
         if (regionKey === "fir_indonesia") {
           if (currentMapView === "3d") {
             window.SkyGuardGlobe3D?.fitIndonesia();
@@ -1958,10 +1955,10 @@
           const reg = REGIONS[regionKey];
           if (reg) {
             if (currentMapView === "3d") {
-              const gZoom = regionKey === "global" ? 1.45 : Math.max(2.0, reg.zoom - 1.6);
-              window.SkyGuardGlobe3D?.flyTo(reg.lat, reg.lon, gZoom, regionKey === "global" ? 0 : 18);
+              const gZoom = Math.max(3.6, reg.zoom - 1.5);
+              window.SkyGuardGlobe3D?.flyTo(reg.lat, reg.lon, gZoom, 0);
             } else {
-              map.flyTo([reg.lat, reg.lon], reg.zoom, { duration: 1.2 });
+              map.flyTo([reg.lat, reg.lon], reg.zoom, { duration: 0.85 });
             }
           }
         }
