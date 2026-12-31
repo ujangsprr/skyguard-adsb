@@ -3133,6 +3133,23 @@ class IndonesianNewsService:
                     summary = cand
                     break
 
+        # Extract hero / cover image (og:image -> twitter:image -> first article <img>)
+        hero_image = ""
+        img_patterns = (
+            r'(?is)<meta[^>]+property=["\']og:image(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']',
+            r'(?is)<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image(?::secure_url)?["\']',
+            r'(?is)<meta[^>]+name=["\']twitter:image(?::src)?["\'][^>]+content=["\']([^"\']+)["\']',
+            r'(?is)<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\']twitter:image(?::src)?["\']',
+            r'(?is)<link[^>]+rel=["\']image_src["\'][^>]+href=["\']([^"\']+)["\']',
+        )
+        for pat in img_patterns:
+            im = re.search(pat, page_html)
+            if im:
+                cand_img = html.unescape(im.group(1)).strip()
+                if cand_img and not cand_img.lower().startswith("data:") and not cand_img.lower().endswith(".svg"):
+                    hero_image = urllib.parse.urljoin(final_url, cand_img)
+                    break
+
         # Strip noisy blocks before extracting paragraphs
         cleaned = re.sub(
             r"(?is)<(script|style|noscript|nav|footer|aside|header|form|svg|iframe|figcaption|button)[^>]*>.*?</\1>",
@@ -3142,6 +3159,17 @@ class IndonesianNewsService:
         art_m = re.search(r"(?is)<article[^>]*>(.*?)</article>", cleaned)
         main_m = re.search(r"(?is)<main[^>]*>(.*?)</main>", cleaned) if not art_m else None
         scope = art_m.group(1) if art_m else (main_m.group(1) if main_m else cleaned)
+
+        if not hero_image:
+            for im_src in re.findall(r'(?is)<img[^>]+(?:src|data-src)=["\']([^"\']+)["\']', scope):
+                cand_img = html.unescape(im_src).strip()
+                low_img = cand_img.lower()
+                if not cand_img or low_img.startswith("data:") or low_img.endswith(".svg"):
+                    continue
+                if any(bad in low_img for bad in ("logo", "icon", "avatar", "favicon", "sprite", "pixel", "1x1")):
+                    continue
+                hero_image = urllib.parse.urljoin(final_url, cand_img)
+                break
 
         boilerplate_re = re.compile(
             r"(?i)^(baca juga|simak juga|lihat juga|berita terkait|artikel terkait|copyright|hak cipta|"
@@ -3166,6 +3194,7 @@ class IndonesianNewsService:
         return {
             "url": final_url,
             "summary": summary,
+            "image": hero_image,
             "paragraphs": paragraphs
         }
 
@@ -3204,6 +3233,8 @@ class IndonesianNewsService:
 
         if extracted.get("url"):
             art_out["url"] = extracted["url"]
+        if extracted.get("image"):
+            art_out["image"] = extracted["image"]
         if extracted.get("summary"):
             art_out["summary"] = extracted["summary"]
             art_out["has_excerpt"] = True

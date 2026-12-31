@@ -2735,11 +2735,16 @@
     });
   }
 
+  let newsDetailSeq = 0;
+
   async function openArticleDetail(art) {
+    const seq = ++newsDetailSeq;
     const backdrop = document.getElementById("newsDetailBackdrop");
     const mediaEl = document.getElementById("modalArticleMedia");
     const dateEl = document.getElementById("modalArticleDate");
     const titleEl = document.getElementById("modalArticleTitle");
+    const heroWrap = document.getElementById("modalArticleHeroWrap");
+    const heroImg = document.getElementById("modalArticleHeroImg");
     const summaryEl = document.getElementById("modalArticleSummary");
     const contentEl = document.getElementById("modalArticleContent");
     const extLink = document.getElementById("modalArticleExternalLink");
@@ -2748,6 +2753,37 @@
     const articleUrl = getNewsArticleUrl(art.url);
 
     if (!backdrop) return;
+
+    const showHeroImage = (imgUrl) => {
+      if (!heroWrap || !heroImg) return;
+      const safeImg = getNewsArticleUrl(imgUrl);
+      if (!safeImg) {
+        heroWrap.style.display = "none";
+        heroImg.removeAttribute("src");
+        heroImg.classList.remove("is-loaded");
+        return;
+      }
+      heroImg.classList.remove("is-loaded");
+      heroImg.onload = () => {
+        if (seq !== newsDetailSeq) return;
+        heroWrap.style.display = "block";
+        window.requestAnimationFrame(() => heroImg.classList.add("is-loaded"));
+      };
+      heroImg.onerror = () => {
+        if (seq !== newsDetailSeq) return;
+        heroWrap.style.display = "none";
+        heroImg.removeAttribute("src");
+      };
+      heroImg.src = safeImg;
+    };
+
+    // Reset previous hero image immediately so no stale photo bleeds across articles
+    if (heroWrap && heroImg) {
+      heroWrap.style.display = "none";
+      heroImg.classList.remove("is-loaded");
+      heroImg.removeAttribute("src");
+    }
+    if (art.image) showHeroImage(art.image);
 
     if (mediaEl) mediaEl.textContent = art.media || "Media Indonesia";
     if (dateEl) {
@@ -2784,23 +2820,29 @@
     if (art.full_content_fetched && art.content) {
       renderArticleParagraphs(contentEl, art.content);
     } else if (contentEl) {
-      contentEl.innerHTML = `<div class="news-loading-state" style="padding:20px 0;"><div class="news-spinner"></div><span>Mengambil isi berita lengkap dari portal sumber...</span></div>`;
+      contentEl.innerHTML = `<div class="news-loading-state" style="padding:20px 0;"><div class="news-spinner"></div><span>Mengambil isi &amp; gambar berita dari portal sumber...</span></div>`;
     }
 
     backdrop.style.display = "flex";
 
-    // Fetch full article body on-demand from backend extractor
+    // Fetch full article body & cover image on-demand from backend extractor
     if (!art.full_content_fetched && (art.id || articleUrl)) {
       try {
         const params = new URLSearchParams();
         if (art.id) params.set("id", art.id);
         if (articleUrl) params.set("url", articleUrl);
         const res = await fetch(`/api/news/detail?${params.toString()}`);
+        if (seq !== newsDetailSeq) return;
         if (res.ok) {
           const json = await res.json();
+          if (seq !== newsDetailSeq) return;
           if (json.status === "success" && json.data && json.data.articles && json.data.articles[0]) {
             const fullArt = json.data.articles[0];
             art.full_content_fetched = true;
+            if (fullArt.image) {
+              art.image = fullArt.image;
+              showHeroImage(fullArt.image);
+            }
             if (fullArt.url) {
               const resolvedUrl = getNewsArticleUrl(fullArt.url);
               if (resolvedUrl) {
