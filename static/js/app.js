@@ -777,6 +777,7 @@
       updateCountryDropdown(allFlights);
       updateCategoryCounts(stats, allFlights);
       updateSourceComparisonCounts(allFlights);
+      checkForeignMilFirAlerts(allFlightsRaw.length ? allFlightsRaw : allFlightsAll);
 
       applyFilters();
 
@@ -2138,6 +2139,141 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  // =========================================================================
+  // Real-Time Alert Notification: Foreign Military Aircraft in FIR Indonesia
+  // =========================================================================
+  const foreignMilFirState = {
+    activeSet: new Set(),
+    lastNotifiedAt: new Map(), // icao24 -> ms timestamp (10m cooldown)
+    cooldownMs: 10 * 60 * 1000,
+    permissionRequested: false
+  };
+
+  function requestBrowserNotifOnce() {
+    if (foreignMilFirState.permissionRequested) return;
+    foreignMilFirState.permissionRequested = true;
+    if ("Notification" in window && Notification.permission === "default") {
+      try { Notification.requestPermission().catch(() => {}); } catch (e) {}
+    }
+  }
+  window.addEventListener("pointerdown", requestBrowserNotifOnce, { once: true });
+
+  function showForeignMilToast(flight) {
+    const stack = document.getElementById("firAlertToastStack");
+    if (!stack) return;
+
+    while (stack.children.length >= 3) {
+      stack.firstElementChild?.remove();
+    }
+
+    const callsign = flight.callsign && flight.callsign !== "NO CALL" ? flight.callsign : flight.icao24;
+    const country = flight.country || "Asing";
+    const firName = (flight.fir_name || "FIR Indonesia").toUpperCase();
+    const model = flight.desc || flight.type_code || "Military Aircraft";
+    const altTxt = flight.alt_ft != null ? `${Math.round(flight.alt_ft).toLocaleString()} ft` : "N/A";
+    const spdTxt = flight.speed_kts != null ? `${Math.round(flight.speed_kts)} kts` : "N/A";
+
+    const toast = document.createElement("div");
+    toast.className = "fir-alert-toast";
+    toast.innerHTML = `
+      <div class="fir-toast-head">
+        <span class="fir-toast-badge"><span class="fir-toast-dot"></span>ALERT MILITER ASING · ${escapeHtml(firName)}</span>
+        <button class="fir-toast-close" title="Tutup notifikasi" aria-label="Tutup">✕</button>
+      </div>
+      <div class="fir-toast-body">
+        <div class="fir-toast-title">${escapeHtml(callsign)} <span class="fir-toast-country">${escapeHtml(country)}</span></div>
+        <div class="fir-toast-meta">${escapeHtml(model)} · ${escapeHtml(altTxt)} · ${escapeHtml(spdTxt)}</div>
+      </div>
+      <div class="fir-toast-actions">
+        <button class="fir-toast-track">Lacak Target</button>
+        <span class="fir-toast-time">${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })} WIB</span>
+      </div>
+    `;
+
+    const dismiss = () => {
+      toast.classList.add("closing");
+      setTimeout(() => toast.remove(), 220);
+    };
+
+    toast.querySelector(".fir-toast-close")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dismiss();
+    });
+    toast.querySelector(".fir-toast-track")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const liveFlight = allFlightsAll.find(x => x.icao24 === flight.icao24)
+        || allFlightsRaw.find(x => x.icao24 === flight.icao24)
+        || flight;
+      selectTarget(liveFlight, true);
+      dismiss();
+    });
+
+    stack.appendChild(toast);
+    setTimeout(dismiss, 18000);
+  }
+
+  function sendBrowserForeignMilNotification(flight) {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    try {
+      const callsign = flight.callsign && flight.callsign !== "NO CALL" ? flight.callsign : flight.icao24;
+      const country = flight.country || "Asing";
+      const firName = flight.fir_name || "FIR Indonesia";
+      const altTxt = flight.alt_ft != null ? `${Math.round(flight.alt_ft).toLocaleString()} ft` : "N/A";
+      const n = new Notification(`ALERT FIR INDONESIA: Militer Asing (${country})`, {
+        body: `${callsign} (${flight.desc || flight.type_code || "Military"}) terdeteksi di ${firName} · Alt ${altTxt}`,
+        icon: "/favicon.svg",
+        tag: `fir-mil-${flight.icao24}`,
+        requireInteraction: false
+      });
+      n.onclick = () => {
+        window.focus();
+        const liveFlight = allFlightsAll.find(x => x.icao24 === flight.icao24) || flight;
+        selectTarget(liveFlight, true);
+        n.close();
+      };
+    } catch (e) {}
+  }
+
+  function checkForeignMilFirAlerts(flights) {
+    if (!Array.isArray(flights)) return;
+    const now = Date.now();
+    const currentInFir = new Set();
+    const newlyDetected = [];
+
+    for (let i = 0; i < flights.length; i++) {
+      const f = flights[i];
+      if (!f || !f.icao24) continue;
+      const hasForeignDet = Array.isArray(f.detections) && f.detections.some(d => d.type === "foreign_mil_fir");
+      const isForeignMilInFir = hasForeignDet || (
+        f.is_military && f.in_fir_indonesia && f.country && f.country.toLowerCase() !== "indonesia"
+      );
+      if (!isForeignMilInFir) continue;
+
+      currentInFir.add(f.icao24);
+      const lastTs = foreignMilFirState.lastNotifiedAt.get(f.icao24) || 0;
+      const wasActive = foreignMilFirState.activeSet.has(f.icao24);
+      if (!wasActive && (now - lastTs) >= foreignMilFirState.cooldownMs) {
+        foreignMilFirState.lastNotifiedAt.set(f.icao24, now);
+        newlyDetected.push(f);
+      }
+    }
+
+    for (const prevIcao of foreignMilFirState.activeSet) {
+      if (!currentInFir.has(prevIcao)) {
+        foreignMilFirState.lastNotifiedAt.delete(prevIcao);
+      }
+    }
+    foreignMilFirState.activeSet = currentInFir;
+
+    if (newlyDetected.length > 0) {
+      SoundFX.playEmergencyAlarm();
+      newlyDetected.slice(0, 3).forEach((f) => {
+        showForeignMilToast(f);
+        sendBrowserForeignMilNotification(f);
+      });
+    }
   }
 
   const newsState = {
