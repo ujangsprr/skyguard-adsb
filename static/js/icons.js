@@ -185,17 +185,17 @@ const AircraftIcons = (() => {
       color = getAltitudeColor(flight.alt_ft, flight.on_ground);
     }
 
-    // Icon size varies by category importance (calibrated for high-res silhouette readability)
+    // Minimalist crisp icon sizes calibrated so dense corridors (Java/Sumatera/Singapore) stay clean
     const sizeMap = {
-      heavy: 30, airline: 26, cargo_commercial: 28, charter: 25,
-      turboprop: 24, business_jet: 24, light_aircraft: 20,
-      helicopter: 26,
-      drone: 26,
-      general_aviation: 21,
-      fighter: 25, bomber: 28, transport: 28, tanker: 28,
-      recon: 25, trainer: 23, military_general: 25
+      heavy: 23, airline: 20, cargo_commercial: 22, charter: 20,
+      turboprop: 19, business_jet: 19, light_aircraft: 16,
+      helicopter: 20,
+      drone: 20,
+      general_aviation: 17,
+      fighter: 20, bomber: 22, transport: 22, tanker: 22,
+      recon: 20, trainer: 18, military_general: 20
     };
-    const size = isSelected ? 36 : (sizeMap[cat] || 25);
+    const size = isSelected ? 28 : (sizeMap[cat] || 20);
 
     // Ring overlay for alerts / selection
     let ringSvg = "";

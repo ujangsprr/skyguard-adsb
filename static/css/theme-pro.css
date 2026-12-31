@@ -1926,39 +1926,88 @@ body {
 }
 
 /* ==========================================================================
-   10. Feniks-Style Always-Visible Aircraft Logo + Flight Code Label on Map
+   10. Zoom-Smart Minimalist Aircraft Badges & Non-Overlapping Bottom Layout
    ========================================================================== */
-.marker-callsign-badge {
+.altitude-legend {
+  bottom: 66px !important;
+  left: 14px !important;
+  padding: 8px 10px !important;
+  font-size: 0.66rem !important;
+  z-index: 410 !important;
+}
+
+.map-command-dock {
+  gap: 5px !important;
+  padding: 5px 8px !important;
+  max-width: calc(100% - 28px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.map-command-dock::-webkit-scrollbar {
+  display: none;
+}
+
+.dock-btn {
+  height: 28px !important;
+  padding: 0 8px !important;
+  font-size: 0.7rem !important;
+  gap: 4px !important;
+  white-space: nowrap;
+}
+
+.dock-src-btn {
+  padding: 0 7px !important;
+}
+
+.dock-btn .ui-ico {
+  width: 13px;
+  height: 13px;
+}
+
+/* Minimalist callsign + airline logo pill: hidden at wide zoom to avoid overlap,
+   auto-revealed on hover, selection, or when zoomed in (>= 6.5) */
+.marker-callsign-badge,
+.marker-callsign-badge.commercial-badge {
   top: calc(100% + 1px) !important;
   left: 50%;
   transform: translateX(-50%) !important;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  opacity: 0.94 !important;
-  visibility: visible !important;
-  background: rgba(11, 17, 32, 0.86);
-  border: 1px solid rgba(148, 163, 184, 0.34);
-  color: #f1f5f9;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  background: rgba(11, 17, 32, 0.84) !important;
+  border: 1px solid rgba(148, 163, 184, 0.34) !important;
+  color: #f1f5f9 !important;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 700;
   line-height: 1;
-  padding: 2px 5px;
-  border-radius: 4px;
-  letter-spacing: 0.2px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  padding: 1.5px 4px;
+  border-radius: 3px;
+  letter-spacing: 0.15px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+#radarMap.map-show-labels .marker-callsign-badge,
+.radar-marker-container:hover .marker-callsign-badge,
+.radar-marker-container.is-selected .marker-callsign-badge,
+.custom-radar-icon:hover .marker-callsign-badge {
+  opacity: 0.95 !important;
+  visibility: visible !important;
 }
 
 .marker-callsign-badge.military-badge {
-  border-color: rgba(250, 204, 21, 0.55);
-  background: rgba(15, 23, 42, 0.92);
+  border-color: rgba(250, 204, 21, 0.55) !important;
+  background: rgba(15, 23, 42, 0.92) !important;
 }
 
 .marker-callsign-badge.foreign-mil-badge {
-  border-color: rgba(239, 68, 68, 0.72);
-  background: rgba(69, 10, 10, 0.9);
-  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.72) !important;
+  background: rgba(69, 10, 10, 0.9) !important;
+  color: #fecaca !important;
 }
 
 .radar-marker-container.is-selected .marker-callsign-badge {
@@ -1970,8 +2019,8 @@ body {
 }
 
 .plane-airline-logo {
-  width: 13px;
-  height: 13px;
+  width: 11px;
+  height: 11px;
   border-radius: 2px;
   object-fit: contain;
   background: #ffffff;
@@ -1981,27 +2030,28 @@ body {
 
 .plane-mil-ri {
   color: #facc15;
-  font-size: 9.5px;
+  font-size: 8.5px;
   line-height: 1;
 }
 
 .plane-mil-foreign {
   color: #f87171;
-  font-size: 9.5px;
+  font-size: 8.5px;
   line-height: 1;
 }
 
-:root[data-theme="light"] .marker-callsign-badge {
-  background: rgba(255, 255, 255, 0.94);
-  border-color: #cbd5e1;
-  color: #0f172a;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+:root[data-theme="light"] .marker-callsign-badge,
+:root[data-theme="light"] .marker-callsign-badge.commercial-badge {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
 }
 
 :root[data-theme="light"] .marker-callsign-badge.foreign-mil-badge {
-  background: #fef2f2;
-  border-color: #f87171;
-  color: #991b1b;
+  background: #fef2f2 !important;
+  border-color: #f87171 !important;
+  color: #991b1b !important;
 }
 
 :root[data-theme="light"] .radar-marker-container.is-selected .marker-callsign-badge {

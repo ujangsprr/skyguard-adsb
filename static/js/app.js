@@ -359,9 +359,20 @@
       attributionControl: false
     });
 
+    // Zoom-aware label decluttering: show all callsign+logo badges only when zoomed in (>= 6.5)
+    function syncMapZoomClass() {
+      const mapEl = document.getElementById("radarMap");
+      if (!mapEl || !map) return;
+      const z = map.getZoom();
+      mapEl.classList.toggle("map-show-labels", z >= 6.5);
+    }
+    syncMapZoomClass();
+    map.on("zoomend", syncMapZoomClass);
+
     window.requestAnimationFrame(() => {
       map.invalidateSize({ pan: false });
       fitIndonesiaBounds(false);
+      syncMapZoomClass();
     });
 
     // Initialize with theme-aware basemap
@@ -504,11 +515,11 @@
     if (isFirVisible) {
       map.addLayer(firLayer);
       btn.classList.add("fir-btn-active");
-      statusText.textContent = "FIR: ON";
+      statusText.textContent = "FIR";
     } else {
       map.removeLayer(firLayer);
       btn.classList.remove("fir-btn-active");
-      statusText.textContent = "FIR: OFF";
+      statusText.textContent = "FIR";
     }
     window.SkyGuardGlobe3D?.setFirData(firGeoJsonCache, isFirVisible);
   }
@@ -582,11 +593,11 @@
     if (filters.indoBoxOnly) {
       if (map && indoBoxLayer && !map.hasLayer(indoBoxLayer)) map.addLayer(indoBoxLayer);
       if (btn) btn.classList.add("indobox-btn-active");
-      if (txt) txt.textContent = "Box ID: ON";
+      if (txt) txt.textContent = "Box ID";
     } else {
       if (map && indoBoxLayer && map.hasLayer(indoBoxLayer)) map.removeLayer(indoBoxLayer);
       if (btn) btn.classList.remove("indobox-btn-active");
-      if (txt) txt.textContent = "Box ID: OFF";
+      if (txt) txt.textContent = "Box ID";
     }
     window.SkyGuardGlobe3D?.setIndoBox(INDONESIA_OUTER_BOX, filters.indoBoxOnly);
     updateSourceComparisonCounts(allFlights);
@@ -641,11 +652,11 @@
       await loadAirportsIndonesia();
       if (map && !map.hasLayer(airportsLayer)) map.addLayer(airportsLayer);
       if (btn) btn.classList.add("airport-btn-active");
-      if (txt) txt.textContent = "Bandara: ON";
+      if (txt) txt.textContent = "Bandara";
     } else {
       if (map && airportsLayer && map.hasLayer(airportsLayer)) map.removeLayer(airportsLayer);
       if (btn) btn.classList.remove("airport-btn-active");
-      if (txt) txt.textContent = "Bandara: OFF";
+      if (txt) txt.textContent = "Bandara";
     }
   }
 
@@ -658,11 +669,11 @@
     if (isKotaVisible) {
       map.addLayer(kotaLayer);
       if (btn) btn.classList.add("kota-btn-active");
-      if (statusText) statusText.textContent = "Kota: ON";
+      if (statusText) statusText.textContent = "Kota";
     } else {
       map.removeLayer(kotaLayer);
       if (btn) btn.classList.remove("kota-btn-active");
-      if (statusText) statusText.textContent = "Kota: OFF";
+      if (statusText) statusText.textContent = "Kota";
     }
   }
 
