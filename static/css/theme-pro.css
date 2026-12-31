@@ -1965,8 +1965,7 @@ body {
   height: 13px;
 }
 
-/* Minimalist callsign + airline logo pill: hidden at wide zoom to avoid overlap,
-   auto-revealed on hover, selection, or when zoomed in (>= 6.5) */
+/* Minimalist callsign + airline logo pill: ALWAYS visible at every zoom level */
 .marker-callsign-badge,
 .marker-callsign-badge.commercial-badge {
   top: calc(100% + 1px) !important;
@@ -1974,28 +1973,27 @@ body {
   transform: translateX(-50%) !important;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  opacity: 0 !important;
-  visibility: hidden !important;
-  background: rgba(11, 17, 32, 0.84) !important;
-  border: 1px solid rgba(148, 163, 184, 0.34) !important;
+  gap: 2.5px;
+  opacity: 0.92 !important;
+  visibility: visible !important;
+  background: rgba(11, 17, 32, 0.8) !important;
+  border: 1px solid rgba(148, 163, 184, 0.3) !important;
   color: #f1f5f9 !important;
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 700;
   line-height: 1;
-  padding: 1.5px 4px;
+  padding: 1.5px 3.5px;
   border-radius: 3px;
-  letter-spacing: 0.15px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  letter-spacing: 0.1px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   pointer-events: none;
 }
 
-#radarMap.map-show-labels .marker-callsign-badge,
 .radar-marker-container:hover .marker-callsign-badge,
 .radar-marker-container.is-selected .marker-callsign-badge,
 .custom-radar-icon:hover .marker-callsign-badge {
-  opacity: 0.95 !important;
+  opacity: 1 !important;
   visibility: visible !important;
 }
 

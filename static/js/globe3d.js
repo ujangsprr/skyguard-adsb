@@ -531,10 +531,15 @@
           "icon-pitch-alignment": "map",
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
-          "text-field": ["step", ["zoom"], "", 3.2, ["get", "callsign"]],
+          "text-field": ["get", "callsign"],
           "text-font": ["Open Sans Semibold"],
-          "text-size": 10,
-          "text-offset": [0, 1.55],
+          "text-size": [
+            "interpolate", ["linear"], ["zoom"],
+            1.5, 8,
+            4, 9.5,
+            7, 11
+          ],
+          "text-offset": [0, 1.45],
           "text-anchor": "top",
           "text-optional": true,
           "symbol-sort-key": ["get", "sortKey"]
