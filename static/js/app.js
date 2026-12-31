@@ -959,6 +959,11 @@
     document.getElementById("statCargo").textContent = (milCats.transport || 0) + (milCats.tanker || 0);
     document.getElementById("statHelos").textContent = milCats.helicopter ?? 0;
     document.getElementById("statRecon").textContent = milCats.recon ?? 0;
+    const droneCount = milCats.drone ?? 0;
+    const droneStatEl = document.getElementById("statDrones");
+    const droneItemEl = document.getElementById("statDronesItem");
+    if (droneStatEl) droneStatEl.textContent = droneCount;
+    if (droneItemEl) droneItemEl.classList.toggle("has-active-drones", droneCount > 0);
 
     // Commercial stats
     const comCats = stats.commercial_categories || {};
@@ -1391,6 +1396,12 @@
       } else {
         seatEl.style.display = "none";
       }
+    }
+
+    const droneBadge = document.getElementById("targetDroneBadge");
+    if (droneBadge) {
+      const isDrone = (flight.category || "").toLowerCase() === "drone";
+      droneBadge.style.display = isDrone ? "inline-flex" : "none";
     }
 
     const firBadge = document.getElementById("targetFirBadge");
@@ -2037,6 +2048,16 @@
         flightMode = btn.dataset.mode;
         switchFlightMode(flightMode);
       });
+    });
+
+    document.getElementById("statDronesItem")?.addEventListener("click", () => {
+      const dronePill = document.querySelector(".cat-pill[data-category='drone']");
+      if (dronePill) {
+        document.querySelectorAll(".cat-pill").forEach(p => p.classList.remove("active"));
+        dronePill.classList.add("active");
+        filters.category = "drone";
+        applyFilters();
+      }
     });
 
     document.getElementById("statFirIndoItem").addEventListener("click", () => {

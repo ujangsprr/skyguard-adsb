@@ -176,9 +176,12 @@ const AircraftIcons = (() => {
       if (ICAO_TO_IATA[p3]) iata = ICAO_TO_IATA[p3];
     }
 
+    const isDrone = (cat === "drone");
     let color;
     if (hasCritical) {
       color = "#ef4444";
+    } else if (isDrone) {
+      color = isSelected ? "#67e8f9" : "#22d3ee";
     } else if (isSelected) {
       color = "#ffe066";
     } else {
@@ -197,10 +200,12 @@ const AircraftIcons = (() => {
     };
     const size = isSelected ? 28 : (sizeMap[cat] || 20);
 
-    // Ring overlay for alerts / selection
+    // Ring overlay for alerts / selection / drones
     let ringSvg = "";
     if (hasCritical) {
       ringSvg = `<circle cx="12" cy="12" r="11" fill="none" stroke="#ef4444" stroke-width="2" class="marker-emergency-pulse"/>`;
+    } else if (isDrone) {
+      ringSvg = `<circle cx="12" cy="12" r="11" fill="none" stroke="#22d3ee" stroke-width="1.6" stroke-dasharray="2.5, 2"/>`;
     } else if (hasWarning) {
       ringSvg = `<circle cx="12" cy="12" r="11" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="2, 2"/>`;
     } else if (isSelected) {
@@ -250,11 +255,13 @@ const AircraftIcons = (() => {
 
     const labelText = (flight.callsign && flight.callsign !== "NO CALL")
       ? flight.callsign
-      : (flight.flight_number || flight.registration || "");
+      : (flight.flight_number || flight.registration || (isDrone ? "UAV" : ""));
 
     const isForeignMil = flight.is_military && flight.country && flight.country !== "Indonesia";
     let badgeIconHtml = "";
-    if (isForeignMil) {
+    if (isDrone) {
+      badgeIconHtml = `<span class="plane-drone-tag">UAV</span>`;
+    } else if (isForeignMil) {
       badgeIconHtml = `<span class="plane-mil-foreign" aria-hidden="true">◆</span>`;
     } else if (flight.is_military) {
       badgeIconHtml = `<span class="plane-mil-ri" aria-hidden="true">★</span>`;
@@ -263,13 +270,13 @@ const AircraftIcons = (() => {
     }
 
     const svgHtml = `
-      <div class="radar-marker-container ${markerClass} ${hasCritical ? 'is-critical-marker' : ''} ${isSelected ? 'is-selected' : ''}" style="width:${size}px; height:${size}px;">
+      <div class="radar-marker-container ${markerClass} ${isDrone ? 'is-drone-marker' : ''} ${hasCritical ? 'is-critical-marker' : ''} ${isSelected ? 'is-selected' : ''}" style="width:${size}px; height:${size}px;">
         <svg viewBox="0 0 24 24" class="radar-plane-svg" style="transform:rotate(${heading}deg); width:100%; height:100%; ${glowFilter}">
           ${ringSvg}
           ${iconInnerSvg}
         </svg>
         ${labelText
-          ? `<div class="marker-callsign-badge ${flight.is_military ? 'military-badge' : 'commercial-badge'} ${isForeignMil ? 'foreign-mil-badge' : ''} ${hasCritical ? 'emergency-badge' : ''}">${badgeIconHtml}<span>${labelText}</span></div>`
+          ? `<div class="marker-callsign-badge ${isDrone ? 'drone-badge' : (flight.is_military ? 'military-badge' : 'commercial-badge')} ${isForeignMil ? 'foreign-mil-badge' : ''} ${hasCritical ? 'emergency-badge' : ''}">${badgeIconHtml}<span>${labelText}</span></div>`
           : ""}
         ${detectionBadgeHtml}
       </div>

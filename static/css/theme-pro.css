@@ -2577,3 +2577,83 @@ body {
   color: #94a3b8;
 }
 
+/* ==========================================================================
+   12. Distinct Drone / UAV Visual Indicators (Map, Stats Bar, Detail Panel)
+   ========================================================================== */
+.stat-val.drone-val {
+  color: #22d3ee;
+}
+
+#statDronesItem.has-active-drones {
+  background: rgba(34, 211, 238, 0.14);
+  border: 1px solid rgba(34, 211, 238, 0.42);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+#statDronesItem.has-active-drones .stat-label {
+  color: #67e8f9;
+}
+
+.marker-callsign-badge.drone-badge {
+  background: rgba(8, 51, 68, 0.92) !important;
+  border: 1px solid rgba(34, 211, 238, 0.8) !important;
+  color: #ecfeff !important;
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.45);
+}
+
+.plane-drone-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #06b6d4;
+  color: #022c22;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+}
+
+.target-drone-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(6, 182, 212, 0.18);
+  border: 1px solid rgba(34, 211, 238, 0.55);
+  color: #67e8f9;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.card-type-badge.cat-drone {
+  background: rgba(6, 182, 212, 0.18) !important;
+  border: 1px solid rgba(34, 211, 238, 0.45) !important;
+  color: #67e8f9 !important;
+}
+
+:root[data-theme="light"] .stat-val.drone-val {
+  color: #0891b2;
+}
+
+:root[data-theme="light"] #statDronesItem.has-active-drones {
+  background: #ecfeff;
+  border-color: #22d3ee;
+}
+
+:root[data-theme="light"] #statDronesItem.has-active-drones .stat-label {
+  color: #0e7490;
+}
+
+:root[data-theme="light"] .target-drone-badge,
+:root[data-theme="light"] .card-type-badge.cat-drone {
+  background: #cffafe !important;
+  border-color: #06b6d4 !important;
+  color: #155e75 !important;
+}
+

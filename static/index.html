@@ -201,6 +201,15 @@
         </div>
       </div>
 
+      <div class="stat-divider mil-stat-group"></div>
+
+      <div class="stat-item mil-stat-group clickable" id="statDronesItem" title="Klik untuk filter Drone / UAV aktif">
+        <div class="stat-content">
+          <span class="stat-label">Drones</span>
+          <span class="stat-val drone-val" id="statDrones">0</span>
+        </div>
+      </div>
+
       <div class="stat-divider"></div>
 
       <!-- Commercial Stats -->
@@ -240,16 +249,15 @@
     </div>
 
     <div class="stats-alerts-group">
-      <!-- Indonesian Aviation & Disaster News Ticker Pill -->
+      <!-- Aviation, Space & Disaster News Ticker Pill (Indonesia & Internasional) -->
       <div class="news-ticker-pill" id="newsTickerPill"
-        title="Klik untuk membuka Siaran Berita Indonesia (Kecelakaan Udara & Bencana)">
+        title="Klik untuk membuka Siaran Berita Indonesia & Internasional (Ruang Udara, Drone, Satelit & Bencana)">
         <div class="news-ticker-badge">
           <span class="news-ticker-dot"></span>
-          <span>BERITA ID</span>
+          <span>BERITA</span>
         </div>
         <div class="news-ticker-marquee">
-          <span id="newsTickerHeadline">Memantau radar & siaran berita kecelakaan pesawat, helikopter, dan bencana di
-            Indonesia...</span>
+          <span id="newsTickerHeadline">Memantau radar &amp; siaran berita ruang udara, drone, satelit &amp; kebencanaan...</span>
         </div>
       </div>
 
@@ -288,6 +296,7 @@
           <img id="targetAirlineLogo" class="target-airline-logo" src="" alt="" style="display:none;" />
           <span class="target-operator-badge" id="targetOperator">United States Air Force</span>
           <span class="target-seat-badge" id="targetSeatCap" style="display: none;"></span>
+          <span class="target-drone-badge" id="targetDroneBadge" style="display: none;">UAV / DRONE</span>
           <span class="target-fir-badge" id="targetFirBadge" style="display: none;">
             <span id="targetFirName">FIR JAKARTA</span>
           </span>
