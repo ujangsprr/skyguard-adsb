@@ -1540,6 +1540,95 @@
     currentTrailData = [];
     updateTargetTrajectory(flight, isRouteTrackActive);
     fetchAircraftPhoto(flight);
+    fetchRelatedNewsForFlight(flight);
+  }
+
+  // OSINT-Radar Fusion (Direction 1: Selected Radar Target -> Related News)
+  let relatedNewsSeq = 0;
+  let relatedNewsAbort = null;
+
+  async function fetchRelatedNewsForFlight(flight) {
+    const box = document.getElementById("targetRelatedNewsBox");
+    const list = document.getElementById("targetRelatedNewsList");
+    const countEl = document.getElementById("targetRelatedNewsCount");
+    if (!box || !list) return;
+
+    const seq = ++relatedNewsSeq;
+    if (relatedNewsAbort) {
+      try { relatedNewsAbort.abort(); } catch (e) {}
+    }
+    relatedNewsAbort = new AbortController();
+
+    box.style.display = "none";
+    list.innerHTML = "";
+    if (!flight || !flight.icao24) return;
+
+    try {
+      const resp = await fetch(`/api/flight-news/${encodeURIComponent(flight.icao24)}`, {
+        signal: relatedNewsAbort.signal
+      });
+      if (seq !== relatedNewsSeq || flight.icao24 !== selectedIcao) return;
+      if (!resp.ok) return;
+      const json = await resp.json();
+      if (seq !== relatedNewsSeq || flight.icao24 !== selectedIcao) return;
+
+      const articles = (json && json.articles) ? json.articles : [];
+      if (!articles.length) {
+        box.style.display = "none";
+        return;
+      }
+
+      if (countEl) countEl.textContent = String(articles.length);
+      list.innerHTML = "";
+      articles.slice(0, 3).forEach((art) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "related-news-item";
+        item.innerHTML = `
+          <div class="related-news-meta">
+            <span class="related-news-reason">${escapeHtml(art.match_reason || "Terkait")}</span>
+            <span class="related-news-src">${escapeHtml(art.media || "")}${art.time_ago ? ` · ${escapeHtml(art.time_ago)}` : ""}</span>
+          </div>
+          <div class="related-news-title">${escapeHtml(art.title || "")}</div>
+        `;
+        item.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openArticleDetail(art);
+        });
+        list.appendChild(item);
+      });
+      box.style.display = "block";
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+
+  // OSINT-Radar Fusion (Direction 2: News Target Chip -> Focus Live Radar Target)
+  function jumpFromNewsToFlight(mf) {
+    if (!mf || !mf.icao24) return;
+    closeArticleDetail();
+    const newsDrawer = document.getElementById("newsDrawer");
+    if (newsDrawer) newsDrawer.classList.remove("open");
+
+    const liveTarget = allFlightsAll.find(f => f.icao24 === mf.icao24)
+      || allFlights.find(f => f.icao24 === mf.icao24)
+      || allFlightsRaw.find(f => f.icao24 === mf.icao24);
+
+    if (liveTarget) {
+      // Ensure current flightMode displays this target
+      if (flightMode === "military" && !liveTarget.is_military) {
+        switchFlightMode("all");
+      } else if (flightMode === "commercial" && liveTarget.is_military) {
+        switchFlightMode("all");
+      }
+      selectTarget(liveTarget, true);
+    } else if (Number.isFinite(mf.lat) && Number.isFinite(mf.lon)) {
+      if (currentMapView === "3d") {
+        window.SkyGuardGlobe3D?.flyTo(mf.lat, mf.lon, 6.0, 0);
+      } else if (map) {
+        map.flyTo([mf.lat, mf.lon], 8, { duration: 0.9 });
+      }
+    }
   }
 
   // Fetch and display aircraft photo from multi-provider backend with zero stale-image bleed & smooth decode transition
@@ -2648,6 +2737,20 @@
              ${domainHost ? `<span class="news-domain-pill">${escapeHtml(domainHost)}</span>` : ""}
            </div>`;
 
+      const matchedFlights = Array.isArray(art.matched_flights) ? art.matched_flights : [];
+      const radarStripHtml = matchedFlights.length > 0
+        ? `<div class="news-radar-strip">
+             <span class="news-radar-label">📡 Radar Live (${matchedFlights.length}):</span>
+             <div class="news-radar-chips">
+               ${matchedFlights.slice(0, 2).map((mf, idx) => {
+                 const chipCls = mf.category === "drone" ? "is-drone" : (mf.is_military ? "is-mil" : "");
+                 const chipTxt = mf.type_code && mf.type_code !== "N/A" ? `${mf.callsign} · ${mf.type_code}` : mf.callsign;
+                 return `<button type="button" class="news-radar-chip ${chipCls}" data-mf-idx="${idx}" title="${escapeHtml(mf.reason || "Lacak di radar")}">${escapeHtml(chipTxt)} ↗</button>`;
+               }).join("")}
+             </div>
+           </div>`
+        : "";
+
       card.innerHTML = `
         <div class="news-card-header">
           <span class="news-card-media" title="${escapeHtml(art.media || "Media Indonesia")}">${escapeHtml(art.media || "Media Indonesia")}</span>
@@ -2658,6 +2761,7 @@
         </div>
         <h4 class="news-card-title">${escapeHtml(art.title || "Laporan Berita")}</h4>
         ${bodyHtml}
+        ${radarStripHtml}
         <div class="news-card-footer">
           ${catBadge}
           <div class="news-card-actions">
@@ -2666,6 +2770,14 @@
           </div>
         </div>
       `;
+
+      card.querySelectorAll(".news-radar-chip").forEach((chip) => {
+        chip.addEventListener("click", (event) => {
+          event.stopPropagation();
+          const idx = parseInt(chip.dataset.mfIdx, 10);
+          if (matchedFlights[idx]) jumpFromNewsToFlight(matchedFlights[idx]);
+        });
+      });
 
       const detailBtn = card.querySelector(".btn-card-detail");
       if (detailBtn) {
@@ -2754,9 +2866,31 @@
     const extLink = document.getElementById("modalArticleExternalLink");
     const sourceBar = document.getElementById("modalArticleSourceBar");
     const directLink = document.getElementById("modalArticleDirectLink");
+    const radarBar = document.getElementById("modalMatchedFlightsBar");
+    const radarChips = document.getElementById("modalMatchedFlightsChips");
     const articleUrl = getNewsArticleUrl(art.url);
 
     if (!backdrop) return;
+
+    if (radarBar && radarChips) {
+      const mfs = Array.isArray(art.matched_flights) ? art.matched_flights : [];
+      if (mfs.length > 0) {
+        radarChips.innerHTML = "";
+        mfs.forEach((mf) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `news-radar-chip ${mf.category === "drone" ? "is-drone" : (mf.is_military ? "is-mil" : "")}`;
+          const lbl = mf.type_code && mf.type_code !== "N/A" ? `${mf.callsign} (${mf.type_code})` : mf.callsign;
+          btn.textContent = `${lbl} · ${mf.reason || "Lacak"} ↗`;
+          btn.addEventListener("click", () => jumpFromNewsToFlight(mf));
+          radarChips.appendChild(btn);
+        });
+        radarBar.style.display = "flex";
+      } else {
+        radarBar.style.display = "none";
+        radarChips.innerHTML = "";
+      }
+    }
 
     const showHeroImage = (imgUrl) => {
       if (!heroWrap || !heroImg) return;

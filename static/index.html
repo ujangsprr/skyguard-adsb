@@ -338,6 +338,16 @@
           <div class="target-detections-list" id="targetDetectionsList"></div>
         </div>
 
+        <!-- OSINT-Radar Fusion: Related News for Selected Aircraft / Drone -->
+        <div class="target-related-news-box" id="targetRelatedNewsBox" style="display: none;">
+          <div class="target-related-news-header">
+            <span class="related-news-dot"></span>
+            <span>BERITA &amp; OSINT TERKAIT</span>
+            <span class="related-news-count" id="targetRelatedNewsCount">0</span>
+          </div>
+          <div class="target-related-news-list" id="targetRelatedNewsList"></div>
+        </div>
+
         <!-- Flight Route Origin & Destination Card -->
         <div class="target-route-card">
           <div class="route-endpoint">
@@ -782,6 +792,10 @@
         <a href="#" target="_blank" rel="noopener noreferrer" class="source-bar-link" id="modalArticleDirectLink">
           https://... ↗
         </a>
+      </div>
+      <div class="news-modal-radar-bar" id="modalMatchedFlightsBar" style="display:none;">
+        <span class="radar-bar-label">📡 Objek Live di Radar:</span>
+        <div class="radar-bar-chips" id="modalMatchedFlightsChips"></div>
       </div>
       <div class="news-modal-body">
         <div class="news-modal-hero" id="modalArticleHeroWrap" style="display:none;">

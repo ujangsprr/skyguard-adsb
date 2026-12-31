@@ -3267,6 +3267,264 @@ class IndonesianNewsService:
 
         return result
 
+    def get_cached_articles_pool(self, max_items=120):
+        """Return deduplicated live articles from both Indonesia & International caches for OSINT-Radar fusion."""
+        pool = []
+        seen = set()
+        with self.lock:
+            for _key, (_ts, payload) in self.cache.items():
+                arts = (payload.get("data") or {}).get("articles") or []
+                for a in arts:
+                    aid = a.get("id") or a.get("title")
+                    if aid and aid not in seen:
+                        seen.add(aid)
+                        pool.append(a)
+            for _aid, (_ts, payload) in self.detail_cache.items():
+                arts = (payload.get("data") or {}).get("articles") or []
+                for a in arts:
+                    aid = a.get("id") or a.get("title")
+                    if aid and aid not in seen:
+                        seen.add(aid)
+                        pool.append(a)
+        return pool[:max_items]
+
+
+class OsintRadarFusion:
+    """
+    Bidirectional Rule-Based OSINT-Radar Fusion Engine (Opsi A).
+    Correlates live ADS-B flights/drones with live Indonesia & International news articles
+    across 3 confidence tiers:
+      - Tier 1 (Exact, 95+): Registration / Callsign / Flight Number
+      - Tier 2 (Asset, 62-88): Drone/UAV, Aircraft Model + Operator/Military Branch
+      - Tier 3 (Geo-Corridor, 60): Airport / City / Volcano / FIR proximity & route match
+    """
+
+    MODEL_ALIASES = {
+        "A400": ("a400m", "a400"), "C130": ("c-130", "c130", "hercules"),
+        "C30J": ("c-130j", "c-130", "super hercules", "hercules"),
+        "C295": ("c-295", "c295", "cn295"), "CN35": ("cn-235", "cn235"),
+        "C212": ("nc-212", "c-212", "nc212"), "NC21": ("nc-212", "nc212"),
+        "F16": ("f-16", "f16", "fighting falcon"), "F15": ("f-15", "f15"),
+        "F18": ("f-18", "f/a-18", "hornet"), "F35": ("f-35", "f35"),
+        "SU27": ("su-27", "sukhoi"), "SU30": ("su-30", "sukhoi"),
+        "RFAL": ("rafale",), "T50": ("t-50", "t50i", "golden eagle"),
+        "HAWK": ("hawk 109", "hawk 209", "bae hawk"),
+        "E314": ("super tucano", "emb-314"), "EMB3": ("super tucano",),
+        "ANKA": ("anka", "tai anka", "drone", "uav"),
+        "MQ9": ("mq-9", "reaper", "drone", "uav"),
+        "RQ4": ("rq-4", "global hawk", "drone", "uav"),
+        "P8": ("p-8", "poseidon"), "K35R": ("kc-135", "stratotanker"),
+        "C17": ("c-17", "globemaster"),
+        "H225": ("super puma", "h225", "ec225", "caracal"),
+        "EC25": ("super puma", "ec225", "h225"), "AS32": ("super puma", "as332"),
+        "AS65": ("dauphin", "as365"), "B412": ("bell 412", "bell-412"),
+        "S70": ("black hawk", "uh-60", "s-70"), "H60": ("black hawk", "uh-60"),
+        "MI17": ("mi-17", "mi17"), "MI8": ("mi-8",),
+        "B738": ("boeing 737", "b737", "737-800"), "B739": ("boeing 737", "737-900"),
+        "B38M": ("737 max", "boeing 737 max"), "B39M": ("737 max", "boeing 737 max"),
+        "A320": ("airbus a320", "a320"), "A20N": ("a320neo", "airbus a320"),
+        "A321": ("airbus a321", "a321"), "A21N": ("a321neo", "airbus a321"),
+        "A332": ("airbus a330", "a330"), "A333": ("airbus a330", "a330"),
+        "A339": ("a330neo", "airbus a330"), "A359": ("airbus a350", "a350"),
+        "A388": ("airbus a380", "a380"),
+        "B744": ("boeing 747", "747-400"), "B748": ("boeing 747", "747-8"),
+        "B77W": ("boeing 777", "777-300"), "B788": ("boeing 787", "dreamliner"),
+        "B789": ("boeing 787", "dreamliner"),
+        "AT72": ("atr 72", "atr-72"), "AT75": ("atr 72", "atr-72"), "AT76": ("atr 72", "atr-72"),
+        "C208": ("caravan", "cessna caravan", "cessna 208"),
+        "DHC6": ("twin otter", "dhc-6"), "P06T": ("tecnam", "p2006t"),
+        "C700": ("citation longitude", "cessna citation"),
+    }
+
+    RARE_MIL_TYPES = {
+        "A400", "C130", "C30J", "C295", "CN35", "F16", "F15", "F18", "F35",
+        "SU27", "SU30", "RFAL", "T50", "E314", "EMB3", "ANKA", "MQ9", "RQ4",
+        "P8", "K35R", "C17", "H225", "EC25", "AS32", "AS65", "B412", "S70", "H60",
+    }
+
+    OPERATOR_KEYWORDS = (
+        ("garuda", "Garuda Indonesia", ("garuda indonesia", "garuda")),
+        ("lion", "Lion Air", ("lion air",)),
+        ("batik", "Batik Air", ("batik air",)),
+        ("citilink", "Citilink", ("citilink",)),
+        ("susi", "Susi Air", ("susi air",)),
+        ("smart", "Smart Air", ("smart air",)),
+        ("pelita", "Pelita Air", ("pelita air",)),
+        ("wings", "Wings Air", ("wings air",)),
+        ("super air", "Super Air Jet", ("super air jet",)),
+        ("trigana", "Trigana Air", ("trigana",)),
+        ("airasia", "AirAsia", ("airasia", "air asia")),
+        ("singapore", "Singapore Airlines", ("singapore airlines",)),
+        ("malaysia", "Malaysia Airlines", ("malaysia airlines",)),
+        ("qantas", "Qantas", ("qantas",)),
+        ("tni", "TNI AU", ("tni au", "tni ad", "tni al", "tni", "koopsud", "lanud")),
+        ("indonesia", "TNI AU", ("tni au", "tni", "basarnas", "polri", "bnpb")),
+        ("basarnas", "Basarnas", ("basarnas", "sar udara")),
+        ("polri", "Polri", ("polri", "poludara")),
+        ("united states", "US Military", ("us air force", "us navy", "usaf", "pentagon", "amerika serikat")),
+        ("australia", "RAAF", ("raaf", "royal australian air force")),
+        ("malaysia", "RMAF", ("rmaf", "tudm")),
+    )
+
+    GEO_ZONES = (
+        ("Soekarno-Hatta (CGK)", ("soekarno-hatta", "soetta", "cengkareng", "cgk"), ("CGK", "WIII"), -6.1256, 106.6559, 90),
+        ("Halim (HLP)", ("halim perdanakusuma", "lanud halim"), ("HLP", "WIHH"), -6.2666, 106.8910, 70),
+        ("Ngurah Rai / Bali", ("ngurah rai", "denpasar", "bandara bali"), ("DPS", "WADD"), -8.7482, 115.1672, 110),
+        ("Juanda / Surabaya", ("juanda", "bandara surabaya"), ("SUB", "WARR"), -7.3798, 112.7868, 100),
+        ("Kualanamu / Medan", ("kualanamu", "bandara medan"), ("KNO", "WIMM"), 3.6422, 98.8853, 120),
+        ("Hasanuddin / Makassar", ("hasanuddin", "makassar", "fir ujung pandang"), ("UPG", "WAAA"), -5.0616, 119.5540, 140),
+        ("Papua", ("papua", "jayapura", "timika", "ilaga", "merauke", "wamena", "sentani", "sorong", "manokwari"), ("DJJ", "TIM", "MKQ", "WMX", "SOQ", "MKW"), -4.0, 137.5, 420),
+        ("Lewotobi / NTT", ("lewotobi", "maumere", "frans seda", "flores", "kupang", "komodo", "labuan bajo"), ("MOF", "KOE", "LBJ"), -8.54, 122.77, 260),
+        ("Natuna", ("natuna", "ranai", "laut natuna"), ("NTX", "WION"), 3.91, 108.38, 220),
+        ("Kalimantan / IKN", ("balikpapan", "sepinggan", "samarinda", "pontianak", "banjarmasin", "tarakan", "malinau", "nusantara"), ("BPN", "PNK", "BDJ", "TRK"), -0.8, 115.5, 320),
+        ("Maluku / Ambon", ("ambon", "pattimura", "ternate", "halmahera", "gunung ibu", "dukono"), ("AMQ", "TTE"), -2.0, 128.0, 320),
+        ("Sumatera Barat / Marapi", ("minangkabau", "gunung marapi", "padang"), ("PDG", "WIEE"), -0.78, 100.28, 150),
+        ("Riau / Pekanbaru", ("pekanbaru", "sultan syarif kasim", "karhutla riau"), ("PKU", "WIBB"), 0.46, 101.44, 160),
+        ("Aceh", ("banda aceh", "sultan iskandar muda", "sabang"), ("BTJ", "WITT"), 5.52, 95.42, 180),
+        ("Manado / Sulut", ("sam ratulangi", "manado", "ruang", "karangetang"), ("MDC", "WAMM"), 1.55, 124.92, 180),
+    )
+
+    DRONE_KWS = ("drone", "uav", "ucav", "nirawak", "unmanned", "anti-drone", "counter-drone", "evtol")
+    HELO_KWS = ("helikopter", "helicopter", "heli ", "basarnas")
+
+    @staticmethod
+    def _haversine_km(lat1, lon1, lat2, lon2):
+        r = 6371.0
+        p1, p2 = math.radians(lat1), math.radians(lat2)
+        dp = math.radians(lat2 - lat1)
+        dl = math.radians(lon2 - lon1)
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 2 * r * math.asin(min(1.0, math.sqrt(a)))
+
+    @classmethod
+    def score_pair(cls, flight, article):
+        """Return (score, reason_str) for how strongly a live flight correlates with a news article."""
+        title = (article.get("title") or "").lower()
+        summary = (article.get("summary") or "").lower() if article.get("has_excerpt") else ""
+        text = f" {title} {summary} "
+        art_cat = (article.get("category") or "all").lower()
+
+        cs = (flight.get("callsign") or "").strip().upper()
+        reg = (flight.get("reg") or flight.get("registration") or "").strip().upper()
+        fno = (flight.get("flight_number") or "").strip().upper()
+        tc = (flight.get("type_code") or "").strip().upper()
+        op = (flight.get("operator") or "").strip().lower()
+        cat = (flight.get("category") or "").strip().lower()
+        is_mil = bool(flight.get("is_military"))
+        orig_dest = f"{flight.get('origin') or ''} {flight.get('destination') or ''}".upper()
+
+        best_score = 0
+        best_reason = ""
+
+        # ---- TIER 1: Exact Callsign / Registration / Flight Number ----
+        for tok, lbl in ((reg, "Reg"), (cs, "Callsign"), (fno, "Flight")):
+            if tok and len(tok) >= 4 and tok not in ("NO CALL", "N/A", "UNKNOWN", "NONE"):
+                if re.search(rf"(?<![a-z0-9]){re.escape(tok.lower())}(?![a-z0-9])", text):
+                    return 98, f"Exact {lbl}: {tok}"
+
+        # ---- TIER 2a: Drone / UAV Live Detection ----
+        if cat == "drone" and any(k in text for k in cls.DRONE_KWS):
+            best_score = 78
+            best_reason = "UAV / Drone Aktif"
+
+        # ---- TIER 2b: Aircraft Model + Operator ----
+        model_hit = False
+        aliases = cls.MODEL_ALIASES.get(tc, ())
+        if aliases and any(al in text for al in aliases):
+            model_hit = True
+
+        op_hit_label = ""
+        for op_key, op_label, kws in cls.OPERATOR_KEYWORDS:
+            if op_key in op or (is_mil and op_key in (flight.get("country") or "").lower()):
+                if any(kw in text for kw in kws):
+                    op_hit_label = op_label
+                    break
+
+        if model_hit and op_hit_label:
+            if 86 > best_score:
+                best_score = 86
+                best_reason = f"Model & Operator: {tc} · {op_hit_label}"
+        elif model_hit and tc in cls.RARE_MIL_TYPES:
+            if 72 > best_score:
+                best_score = 72
+                best_reason = f"Tipe Pesawat: {tc}"
+        elif model_hit and art_cat in ("plane", "helo"):
+            if 64 > best_score:
+                best_score = 64
+                best_reason = f"Tipe Pesawat: {tc}"
+        elif op_hit_label and art_cat in ("plane", "helo"):
+            sc = 68 if (is_mil or op_hit_label in ("Garuda Indonesia", "Lion Air", "Batik Air", "Citilink", "Susi Air", "Smart Air", "Pelita Air", "TNI AU", "Basarnas", "Polri")) else 60
+            if sc > best_score:
+                best_score = sc
+                best_reason = f"Operator: {op_hit_label}"
+
+        # Helicopter contextual boost
+        if cat == "helicopter" and any(k in text for k in cls.HELO_KWS):
+            if 66 > best_score:
+                best_score = 66
+                best_reason = "Helikopter Aktif"
+
+        # ---- TIER 3: Geo-Corridor / Airport / Disaster Zone ----
+        if best_score < 62 and art_cat in ("plane", "helo", "disaster"):
+            flat = flight.get("lat")
+            flon = flight.get("lon")
+            for z_label, z_kws, z_codes, zlat, zlon, zrad in cls.GEO_ZONES:
+                if any(zk in text for zk in z_kws):
+                    route_hit = any(f"[{zc}]" in orig_dest or f" {zc} " in f" {orig_dest} " for zc in z_codes)
+                    near_hit = (
+                        flat is not None and flon is not None
+                        and cls._haversine_km(flat, flon, zlat, zlon) <= zrad
+                    )
+                    if route_hit:
+                        best_score = 64
+                        best_reason = f"Rute: {z_label}"
+                        break
+                    elif near_hit and (is_mil or cat in ("helicopter", "drone") or art_cat == "disaster"):
+                        best_score = 61
+                        best_reason = f"Koridor: {z_label}"
+                        break
+
+        return best_score, best_reason
+
+    @classmethod
+    def match_flights_for_article(cls, article, flights, limit=3):
+        if not flights or not article:
+            return []
+        matches = []
+        for f in flights:
+            sc, reason = cls.score_pair(f, article)
+            if sc >= 60:
+                cs = f.get("callsign") or f.get("reg") or f.get("type_code") or f.get("icao24")
+                matches.append({
+                    "icao24": f.get("icao24"),
+                    "callsign": cs,
+                    "type_code": f.get("type_code") or "",
+                    "operator": f.get("operator") or "",
+                    "category": f.get("category") or "",
+                    "is_military": bool(f.get("is_military")),
+                    "lat": f.get("lat"),
+                    "lon": f.get("lon"),
+                    "score": sc,
+                    "reason": reason,
+                })
+        matches.sort(key=lambda x: (x["score"], x["is_military"], x["category"] == "drone"), reverse=True)
+        return matches[:limit]
+
+    @classmethod
+    def match_articles_for_flight(cls, flight, articles, limit=4):
+        if not flight or not articles:
+            return []
+        matches = []
+        for art in articles:
+            sc, reason = cls.score_pair(flight, art)
+            if sc >= 60:
+                item = dict(art)
+                item["match_score"] = sc
+                item["match_reason"] = reason
+                matches.append(item)
+        matches.sort(key=lambda x: x["match_score"], reverse=True)
+        return matches[:limit]
+
 class MilitaryRadarHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=STATIC_DIR, **kwargs)
@@ -3478,7 +3736,41 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
 
             force_refresh = query_params.get("force", ["0"])[0] in ("1", "true", "yes")
             result = news_service.search_news(query=q, category=cat, page=page, per_page=per_page, force=force_refresh, region=region)
+            # OSINT-Radar Fusion (Direction 2: News -> Live Radar Targets)
+            try:
+                live_flights = flight_service.cached_all_flights or flight_service.cached_flights or []
+                arts = (result.get("data") or {}).get("articles") or []
+                if live_flights and arts:
+                    enriched = []
+                    for a in arts:
+                        a_copy = dict(a)
+                        a_copy["matched_flights"] = OsintRadarFusion.match_flights_for_article(a_copy, live_flights, limit=3)
+                        enriched.append(a_copy)
+                    result = dict(result)
+                    result["data"] = dict(result["data"])
+                    result["data"]["articles"] = enriched
+            except Exception as e:
+                print(f"[FUSION WARN] News->Radar enrichment error: {e}")
             self._send_json(result)
+            return
+
+        elif path.startswith("/api/flight-news/"):
+            # OSINT-Radar Fusion (Direction 1: Live Radar Target -> Related News)
+            icao = urllib.parse.unquote(path.split("/api/flight-news/")[-1]).strip().lower()
+            live_flights = flight_service.cached_all_flights or flight_service.cached_flights or []
+            target_flight = next((f for f in live_flights if (f.get("icao24") or "").lower() == icao), None)
+            if not target_flight:
+                self._send_json({"status": "success", "count": 0, "articles": []})
+                return
+            pool = news_service.get_cached_articles_pool(max_items=120)
+            if not pool:
+                try:
+                    news_service.search_news(category="all", page=1, per_page=12, region="id")
+                    pool = news_service.get_cached_articles_pool(max_items=120)
+                except Exception:
+                    pool = []
+            matched = OsintRadarFusion.match_articles_for_flight(target_flight, pool, limit=4)
+            self._send_json({"status": "success", "count": len(matched), "articles": matched})
             return
 
         elif path == "/api/news/detail":

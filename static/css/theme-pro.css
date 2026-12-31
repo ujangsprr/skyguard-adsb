@@ -2698,3 +2698,252 @@ body {
   line-height: 1;
 }
 
+/* ==========================================================================
+   14. Bidirectional OSINT–Radar Fusion UI (Radar <-> News)
+   ========================================================================== */
+.target-related-news-box {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-left: 3px solid #38bdf8;
+  border-radius: 9px;
+  padding: 9px 10px;
+  margin-bottom: 10px;
+}
+
+.target-related-news-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #7dd3fc;
+  margin-bottom: 7px;
+}
+
+.related-news-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.related-news-count {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #bae6fd;
+  font-size: 0.58rem;
+}
+
+.target-related-news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.related-news-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(30, 41, 59, 0.55);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.related-news-item:hover {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.related-news-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.58rem;
+}
+
+.related-news-reason {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+
+.related-news-src {
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.related-news-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #f1f5f9;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* News Card & Modal -> Live Radar Target Chips */
+.news-radar-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  margin-top: 6px;
+  border-radius: 7px;
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+}
+
+.news-radar-label,
+.radar-bar-label {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+
+.news-radar-chips,
+.radar-bar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.news-radar-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(2, 132, 199, 0.18);
+  color: #e0f2fe;
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.news-radar-chip:hover {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.news-radar-chip.is-mil {
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(220, 38, 38, 0.18);
+  color: #fecaca;
+}
+
+.news-radar-chip.is-mil:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.news-radar-chip.is-drone {
+  border-color: rgba(34, 211, 238, 0.6);
+  background: rgba(6, 182, 212, 0.2);
+  color: #a5f3fc;
+}
+
+.news-radar-chip.is-drone:hover {
+  background: #0891b2;
+  color: #ffffff;
+}
+
+.news-modal-radar-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  background: rgba(14, 165, 233, 0.08);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+/* Light Mode */
+:root[data-theme="light"] .target-related-news-box {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+  border-left-color: #0284c7;
+}
+
+:root[data-theme="light"] .target-related-news-header {
+  color: #0369a1;
+}
+
+:root[data-theme="light"] .related-news-count {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+:root[data-theme="light"] .related-news-item {
+  background: #ffffff;
+  border-color: #e2e8f0;
+}
+
+:root[data-theme="light"] .related-news-item:hover {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+}
+
+:root[data-theme="light"] .related-news-reason {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+:root[data-theme="light"] .related-news-title {
+  color: #0f172a;
+}
+
+:root[data-theme="light"] .news-radar-strip,
+:root[data-theme="light"] .news-modal-radar-bar {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+
+:root[data-theme="light"] .news-radar-label,
+:root[data-theme="light"] .radar-bar-label {
+  color: #0369a1;
+}
+
+:root[data-theme="light"] .news-radar-chip {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+
+:root[data-theme="light"] .news-radar-chip.is-mil {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+:root[data-theme="light"] .news-radar-chip.is-drone {
+  background: #cffafe;
+  border-color: #22d3ee;
+  color: #155e75;
+}
+
