@@ -1459,11 +1459,17 @@
     currentRouteData = null;
     currentTrailData = [];
     updateTargetTrajectory(flight, isRouteTrackActive);
-    fetchAircraftPhoto(flight.icao24, flight.reg);
+    fetchAircraftPhoto(flight);
   }
 
-  // Fetch and display actual aircraft photo from Planespotters
-  async function fetchAircraftPhoto(icao, reg = "") {
+  // Fetch and display aircraft photo from multi-provider backend (Planespotters, Airport-Data, HexDB, Wikimedia, Wikipedia)
+  async function fetchAircraftPhoto(flight) {
+    const icao = typeof flight === "string" ? flight : (flight?.icao24 || "");
+    const reg = typeof flight === "object" ? (flight.reg || flight.registration || "") : "";
+    const typeCode = typeof flight === "object" ? (flight.type_code || "") : "";
+    const model = typeof flight === "object" ? (flight.desc || "") : "";
+    const category = typeof flight === "object" ? (flight.category || "") : "";
+
     const photoImg = document.getElementById("targetPhotoImg");
     const photoPlaceholder = document.getElementById("targetPhotoPlaceholder");
     const photoStatus = document.getElementById("targetPhotoStatus");
@@ -1477,12 +1483,18 @@
     photoImg.style.display = "none";
     photoImg.src = "";
     photoPlaceholder.style.display = "flex";
-    if (photoStatus) photoStatus.textContent = "Searching aircraft photo...";
+    if (photoStatus) photoStatus.textContent = "Searching multi-source aircraft photo...";
     if (photoFooter) photoFooter.style.display = "none";
 
     try {
-      const regParam = reg ? `?reg=${encodeURIComponent(reg)}` : "";
-      const resp = await fetch(`/api/aircraft-photo/${icao}${regParam}`);
+      const params = new URLSearchParams();
+      if (reg && reg !== "N/A") params.set("reg", reg);
+      if (typeCode && typeCode !== "N/A") params.set("type", typeCode);
+      if (model && model !== "N/A") params.set("model", model);
+      if (category) params.set("cat", category);
+      const qs = params.toString() ? `?${params.toString()}` : "";
+
+      const resp = await fetch(`/api/aircraft-photo/${encodeURIComponent(icao)}${qs}`);
       if (!resp.ok) {
         if (photoStatus) photoStatus.textContent = "Classified / Wireframe Profile";
         return;
@@ -1491,20 +1503,35 @@
       // A slower response for a previously selected aircraft must not replace
       // the details currently on screen.
       if (icao !== selectedIcao) return;
-      if (data.has_photo && data.large) {
+      if (data.has_photo && (data.large || data.thumbnail)) {
+        let triedFallback = false;
         photoImg.onload = () => {
           photoPlaceholder.style.display = "none";
           photoImg.style.display = "block";
           if (photoFooter) photoFooter.style.display = "flex";
-          if (photographer) photographer.textContent = `Photo © ${data.photographer || 'Planespotters'}`;
-          if (photoLink) photoLink.href = data.link || data.large;
+          if (photographer) {
+            const srcName = data.source || "Planespotters";
+            if (data.match_type === "model") {
+              photographer.textContent = `Ref. ${data.photographer || typeCode || "Model"} · ${srcName}`;
+            } else if (data.match_type === "category") {
+              photographer.textContent = `Ref. Aircraft · ${srcName}`;
+            } else {
+              photographer.textContent = `Photo © ${data.photographer || srcName} · ${srcName}`;
+            }
+          }
+          if (photoLink) photoLink.href = data.link || data.large || data.thumbnail;
         };
         photoImg.onerror = () => {
+          if (!triedFallback && data.thumbnail && data.thumbnail !== photoImg.src) {
+            triedFallback = true;
+            photoImg.src = data.thumbnail;
+            return;
+          }
           photoPlaceholder.style.display = "flex";
           if (photoStatus) photoStatus.textContent = "Classified / Wireframe Profile";
           photoImg.style.display = "none";
         };
-        photoImg.src = data.large;
+        photoImg.src = data.large || data.thumbnail;
       } else {
         photoPlaceholder.style.display = "flex";
         if (photoStatus) photoStatus.textContent = "Classified Sortie / No Photo on Record";

@@ -1834,8 +1834,11 @@ class MilitaryFlightService:
                 if seat_cap and not existing.get("seat_capacity"):
                     existing["seat_capacity"] = seat_cap
                     existing["seat_capacity_max"] = seat_max
-                if reg and not existing.get("registration"):
-                    existing["registration"] = reg
+                if reg:
+                    if not existing.get("registration"):
+                        existing["registration"] = reg
+                    if not existing.get("reg"):
+                        existing["reg"] = reg
                 if sub_src:
                     existing["fr24_sub_source"] = sub_src
                 if orig_disp and ("Unknown" in (existing.get("origin") or "") or not existing.get("origin")):
@@ -1892,6 +1895,7 @@ class MilitaryFlightService:
                 "on_ground": on_ground,
                 "squawk": squawk or "---",
                 "registration": reg,
+                "reg": reg,
                 "type_code": ac_type or "N/A",
                 "desc": f"{ac_type} ({airline})" if (ac_type and airline and airline != "Unknown Airline") else (ac_type or "Aircraft"),
                 "operator": airline if (airline and airline != "Unknown Airline") else f"{country} Operator",
@@ -2152,67 +2156,414 @@ class MilitaryFlightService:
     def get_trail(self, icao):
         return self.trails.get(icao.lower(), [])
 
-    def fetch_aircraft_photo(self, icao, reg=""):
-        """Fetch actual aircraft photo from Planespotters.net API with caching (hex + reg fallback)"""
+    # Comprehensive ICAO Aircraft Type Code -> Wikipedia Article mapping for guaranteed reference photos
+    ICAO_TYPE_WIKI_MAP = {
+        # Commercial Narrowbody
+        "A318": "Airbus A318", "A319": "Airbus A319", "A320": "Airbus A320 family",
+        "A321": "Airbus A321", "A19N": "Airbus A320neo family", "A20N": "Airbus A320neo family",
+        "A21N": "Airbus A321neo", "BCS1": "Airbus A220", "BCS3": "Airbus A220",
+        "B732": "Boeing 737", "B733": "Boeing 737 Classic", "B734": "Boeing 737 Classic",
+        "B735": "Boeing 737 Classic", "B736": "Boeing 737 Next Generation",
+        "B737": "Boeing 737 Next Generation", "B738": "Boeing 737 Next Generation",
+        "B739": "Boeing 737 Next Generation", "B37M": "Boeing 737 MAX",
+        "B38M": "Boeing 737 MAX", "B39M": "Boeing 737 MAX", "B3XM": "Boeing 737 MAX",
+        "B752": "Boeing 757", "B753": "Boeing 757",
+        "C919": "Comac C919", "AJ27": "Comac C909", "ARJ2": "Comac C909",
+        # Commercial Widebody & Freighters
+        "A306": "Airbus A300", "A310": "Airbus A310", "A332": "Airbus A330",
+        "A333": "Airbus A330", "A338": "Airbus A330neo", "A339": "Airbus A330neo",
+        "A343": "Airbus A340", "A346": "Airbus A340", "A359": "Airbus A350",
+        "A35K": "Airbus A350", "A388": "Airbus A380",
+        "B744": "Boeing 747-400", "B748": "Boeing 747-8", "B762": "Boeing 767",
+        "B763": "Boeing 767", "B764": "Boeing 767", "B772": "Boeing 777",
+        "B773": "Boeing 777", "B77L": "Boeing 777", "B77W": "Boeing 777",
+        "B788": "Boeing 787 Dreamliner", "B789": "Boeing 787 Dreamliner", "B78X": "Boeing 787 Dreamliner",
+        "MD11": "McDonnell Douglas MD-11", "DC10": "McDonnell Douglas DC-10",
+        # Regional Turboprops & Jets (Heavy in Indonesia)
+        "AT43": "ATR 42", "AT45": "ATR 42", "AT46": "ATR 42",
+        "AT72": "ATR 72", "AT75": "ATR 72", "AT76": "ATR 72",
+        "DH8A": "De Havilland Canada Dash 8", "DH8B": "De Havilland Canada Dash 8",
+        "DH8C": "De Havilland Canada Dash 8", "DH8D": "De Havilland Canada Dash 8",
+        "DHC6": "De Havilland Canada DHC-6 Twin Otter", "DHC7": "De Havilland Canada Dash 7",
+        "CRJ2": "Bombardier CRJ100/200", "CRJ7": "Bombardier CRJ700 series",
+        "CRJ9": "Bombardier CRJ700 series", "CRJX": "Bombardier CRJ700 series",
+        "E170": "Embraer E-Jet family", "E175": "Embraer E-Jet family",
+        "E190": "Embraer E-Jet family", "E195": "Embraer E-Jet family",
+        "E290": "Embraer E-Jet E2 family", "E295": "Embraer E-Jet E2 family",
+        "F50": "Fokker 50", "F70": "Fokker 70", "F100": "Fokker 100",
+        "SF34": "Saab 340", "SB20": "Saab 2000", "JS32": "British Aerospace Jetstream",
+        "B190": "Beechcraft 1900", "BE20": "Beechcraft Super King Air", "B350": "Beechcraft Super King Air",
+        "C208": "Cessna 208 Caravan", "K100": "Daher Kodiak", "PC6T": "Pilatus PC-6 Porter",
+        "PC12": "Pilatus PC-12", "PC24": "Pilatus PC-24", "L410": "Let L-410 Turbolet",
+        # Business Jets & VIP / Government
+        "C700": "Cessna Citation Longitude", "C68A": "Cessna Citation Latitude",
+        "C680": "Cessna Citation Sovereign", "C56X": "Cessna Citation Excel",
+        "C560": "Cessna Citation V", "C550": "Cessna Citation II", "C525": "Cessna CitationJet",
+        "C25A": "Cessna CitationJet", "C25B": "Cessna CitationJet", "C25C": "Cessna CitationJet",
+        "C750": "Cessna Citation X", "CL30": "Bombardier Challenger 300", "CL35": "Bombardier Challenger 300",
+        "CL60": "Bombardier Challenger 600 series", "GLEX": "Bombardier Global Express",
+        "GL5T": "Bombardier Global Express", "GL7T": "Bombardier Global 7500",
+        "GLF4": "Gulfstream IV", "GLF5": "Gulfstream V", "GLF6": "Gulfstream G650",
+        "G280": "Gulfstream G280", "GA5C": "Gulfstream G500/G600", "GA6C": "Gulfstream G500/G600",
+        "GA7C": "Gulfstream G700", "F900": "Dassault Falcon 900", "FA7X": "Dassault Falcon 7X",
+        "FA8X": "Dassault Falcon 8X", "F2TH": "Dassault Falcon 2000", "E35L": "Embraer Legacy 600",
+        "E55P": "Embraer Phenom 300", "E50P": "Embraer Phenom 100", "E550": "Embraer Legacy 450/500",
+        "LJ45": "Learjet 45", "LJ60": "Learjet 60", "LJ75": "Learjet 70/75",
+        "H25B": "British Aerospace 125", "HA4T": "Hawker 4000", "HDJT": "Honda HA-420 HondaJet",
+        # Military Fighters, Trainers & Bombers
+        "F16": "General Dynamics F-16 Fighting Falcon", "F15": "McDonnell Douglas F-15 Eagle",
+        "F18": "McDonnell Douglas F/A-18 Hornet", "F18S": "Boeing F/A-18E/F Super Hornet",
+        "F22": "Lockheed Martin F-22 Raptor", "F35": "Lockheed Martin F-35 Lightning II",
+        "SU27": "Sukhoi Su-27", "SU30": "Sukhoi Su-30", "SU35": "Sukhoi Su-35",
+        "RFAL": "Dassault Rafale", "EUFI": "Eurofighter Typhoon", "GRIP": "Saab JAS 39 Gripen",
+        "T50": "KAI T-50 Golden Eagle", "HAWK": "BAE Systems Hawk", "EMB3": "Embraer EMB 314 Super Tucano",
+        "E314": "Embraer EMB 314 Super Tucano", "KT1": "KAI KT-1 Woongbi", "G120": "Grob G 120TP",
+        "B52": "Boeing B-52 Stratofortress", "B1": "Rockwell B-1 Lancer", "B2": "Northrop B-2 Spirit",
+        # Military Transport, Tanker & Recon/Maritime Patrol
+        "C130": "Lockheed C-130 Hercules", "C30J": "Lockheed Martin C-130J Super Hercules",
+        "A400": "Airbus A400M Atlas", "C17": "Boeing C-17 Globemaster III",
+        "C5M": "Lockheed C-5 Galaxy", "C2": "Grumman C-2 Greyhound",
+        "C295": "Airbus C295", "CN35": "CASA/IPTN CN-235", "C212": "CASA C-212 Aviocar",
+        "NC21": "CASA C-212 Aviocar", "A330": "Airbus A330 MRTT", "K35R": "Boeing KC-135 Stratotanker",
+        "KC46": "Boeing KC-46 Pegasus", "KC10": "McDonnell Douglas KC-10 Extender",
+        "P8": "Boeing P-8 Poseidon", "P3": "Lockheed P-3 Orion", "E3TF": "Boeing E-3 Sentry",
+        "E737": "Boeing E-7 Wedgetail", "R135": "Boeing RC-135", "U2": "Lockheed U-2",
+        "RQ4": "Northrop Grumman RQ-4 Global Hawk", "MQ9": "General Atomics MQ-9 Reaper",
+        "ANKA": "TAI Anka", "V22": "Bell Boeing V-22 Osprey", "IL76": "Ilyushin Il-76",
+        "AN12": "Antonov An-12", "AN26": "Antonov An-26", "Y20": "Xi'an Y-20",
+        # Helicopters (Military & Civil)
+        "H225": "Eurocopter EC225 Super Puma", "EC25": "Eurocopter EC225 Super Puma",
+        "AS32": "Eurocopter AS332 Super Puma", "AS65": "Eurocopter AS365 Dauphin",
+        "AS50": "Eurocopter AS350 Écureuil", "AS55": "Eurocopter AS355 Écureuil 2",
+        "EC35": "Eurocopter EC135", "EC45": "Eurocopter EC145", "EC55": "Eurocopter EC155",
+        "EC75": "Airbus Helicopters H175", "B412": "Bell 412", "B212": "Bell 212",
+        "B407": "Bell 407", "B429": "Bell 429 GlobalRanger", "B06": "Bell 206", "UH1": "Bell UH-1 Iroquois",
+        "S70": "Sikorsky UH-60 Black Hawk", "H60": "Sikorsky UH-60 Black Hawk",
+        "S76": "Sikorsky S-76", "S92": "Sikorsky S-92", "AW39": "AgustaWestland AW139",
+        "A139": "AgustaWestland AW139", "A169": "AgustaWestland AW169", "A189": "AgustaWestland AW189",
+        "H47": "Boeing CH-47 Chinook", "H64": "Boeing AH-64 Apache", "MI8": "Mil Mi-8",
+        "MI17": "Mil Mi-17", "MI35": "Mil Mi-24", "BO05": "MBB Bo 105", "BK17": "MBB/Kawasaki BK 117",
+        "R44": "Robinson R44", "R66": "Robinson R66",
+        # General Aviation / Light
+        "C172": "Cessna 172", "C152": "Cessna 152", "C182": "Cessna 182 Skylane",
+        "PA28": "Piper PA-28 Cherokee", "PA34": "Piper PA-34 Seneca", "DA40": "Diamond DA40 Diamond Star",
+        "DA42": "Diamond DA42 Twin Star", "SR22": "Cirrus SR22", "P06T": "Tecnam P2006T",
+    }
+
+    CATEGORY_WIKI_MAP = {
+        "fighter": "General Dynamics F-16 Fighting Falcon",
+        "bomber": "Boeing B-52 Stratofortress",
+        "transport": "Lockheed C-130 Hercules",
+        "cargo_tanker": "Lockheed C-130 Hercules",
+        "tanker": "Airbus A330 MRTT",
+        "helicopter": "Eurocopter EC225 Super Puma",
+        "recon": "Boeing P-8 Poseidon",
+        "drone": "General Atomics MQ-9 Reaper",
+        "military_general": "Airbus C295",
+        "heavy": "Boeing 777",
+        "airline": "Boeing 737 Next Generation",
+        "commercial": "Airbus A320 family",
+        "turboprop": "ATR 72",
+        "business_jet": "Cessna Citation Longitude",
+        "light_aircraft": "Cessna 208 Caravan",
+    }
+
+    def _http_get_json(self, url, timeout=5):
+        headers = {
+            "User-Agent": "SkyGuard-Flight-Tracker/2.0 (https://github.com/ujangsprr/skyguard-adsb)",
+            "Accept": "application/json",
+        }
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout, context=_SSL_CTX) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="ignore"))
+
+    def _fetch_planespotters(self, icao_hex="", reg=""):
+        if icao_hex:
+            try:
+                data = self._http_get_json(f"https://api.planespotters.net/pub/photos/hex/{icao_hex}", timeout=5)
+                photos = data.get("photos") or []
+                if photos:
+                    p = photos[0]
+                    lg = p.get("thumbnail_large", {}).get("src") or p.get("thumbnail", {}).get("src")
+                    if lg:
+                        return {
+                            "status": "success", "has_photo": True,
+                            "thumbnail": p.get("thumbnail", {}).get("src") or lg,
+                            "large": lg,
+                            "photographer": p.get("photographer", "Planespotters"),
+                            "source": "Planespotters",
+                            "match_type": "exact",
+                            "link": p.get("link") or lg,
+                        }
+            except Exception:
+                pass
+
+        if reg:
+            try:
+                data = self._http_get_json(
+                    f"https://api.planespotters.net/pub/photos/reg/{urllib.parse.quote(reg)}", timeout=5
+                )
+                photos = data.get("photos") or []
+                if photos:
+                    p = photos[0]
+                    lg = p.get("thumbnail_large", {}).get("src") or p.get("thumbnail", {}).get("src")
+                    if lg:
+                        return {
+                            "status": "success", "has_photo": True,
+                            "thumbnail": p.get("thumbnail", {}).get("src") or lg,
+                            "large": lg,
+                            "photographer": p.get("photographer", "Planespotters"),
+                            "source": "Planespotters",
+                            "match_type": "exact",
+                            "link": p.get("link") or lg,
+                        }
+            except Exception:
+                pass
+        return None
+
+    def _fetch_airport_data(self, icao_hex="", reg=""):
+        queries = []
+        if icao_hex:
+            queries.append(f"https://airport-data.com/api/ac_thumb.json?m={urllib.parse.quote(icao_hex)}&n=1")
+        if reg:
+            queries.append(f"https://airport-data.com/api/ac_thumb.json?r={urllib.parse.quote(reg)}&n=1")
+        for url in queries:
+            try:
+                data = self._http_get_json(url, timeout=5)
+                items = data.get("data") or []
+                if items and items[0].get("image"):
+                    img = items[0]["image"]
+                    # Upgrade small /thumbnails/ path to larger version if available, keep thumb as fallback
+                    large = img.replace("/thumbnails/", "/small/") if "/thumbnails/" in img else img
+                    return {
+                        "status": "success", "has_photo": True,
+                        "thumbnail": img,
+                        "large": large,
+                        "photographer": items[0].get("photographer") or "Airport-Data",
+                        "source": "Airport-Data",
+                        "match_type": "exact",
+                        "link": items[0].get("link") or large,
+                    }
+            except Exception:
+                pass
+        return None
+
+    def _fetch_wikimedia_commons(self, query_text, match_type="exact"):
+        if not query_text:
+            return None
+        try:
+            q = urllib.parse.quote(query_text)
+            url = (
+                f"https://commons.wikimedia.org/w/api.php?action=query&generator=search"
+                f"&gsrsearch={q}&gsrnamespace=6&gsrlimit=4"
+                f"&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth=800&format=json"
+            )
+            data = self._http_get_json(url, timeout=5)
+            pages = (data.get("query") or {}).get("pages") or {}
+            for page in pages.values():
+                infos = page.get("imageinfo") or []
+                if not infos:
+                    continue
+                info = infos[0]
+                mime = (info.get("mime") or "").lower()
+                if mime not in ("image/jpeg", "image/png", "image/webp"):
+                    continue
+                thumb = info.get("thumburl") or info.get("url")
+                if not thumb:
+                    continue
+                artist_html = ((info.get("extmetadata") or {}).get("Artist") or {}).get("value", "")
+                artist = re.sub(r"<[^>]+>", "", artist_html).strip()[:40] or "Wikimedia Commons"
+                return {
+                    "status": "success", "has_photo": True,
+                    "thumbnail": thumb,
+                    "large": thumb,
+                    "photographer": artist,
+                    "source": "Wikimedia Commons",
+                    "match_type": match_type,
+                    "link": info.get("descriptionurl") or thumb,
+                }
+        except Exception:
+            pass
+        return None
+
+    def _fetch_wikipedia_page_photo(self, title, match_type="model"):
+        if not title:
+            return None
+        try:
+            slug = urllib.parse.quote(title.replace(" ", "_"))
+            url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{slug}"
+            data = self._http_get_json(url, timeout=5)
+            thumb = (data.get("thumbnail") or {}).get("source")
+            orig = (data.get("originalimage") or {}).get("source")
+            # Prefer a reasonable ~800px thumbnail for fast loading
+            if thumb and "/px-" not in thumb:
+                img_url = re.sub(r"/\d+px-", "/800px-", thumb)
+            else:
+                img_url = thumb or orig
+            if img_url and not img_url.lower().endswith(".svg"):
+                page_url = ((data.get("content_urls") or {}).get("desktop") or {}).get("page") or img_url
+                return {
+                    "status": "success", "has_photo": True,
+                    "thumbnail": thumb or img_url,
+                    "large": img_url,
+                    "photographer": data.get("title") or title,
+                    "source": "Wikipedia",
+                    "match_type": match_type,
+                    "link": page_url,
+                }
+        except Exception:
+            pass
+        return None
+
+    def _fetch_wikipedia_search_photo(self, search_query, match_type="model"):
+        if not search_query:
+            return None
+        try:
+            q = urllib.parse.quote(f"{search_query} aircraft")
+            url = (
+                f"https://en.wikipedia.org/w/api.php?action=query&generator=search"
+                f"&gsrsearch={q}&gsrlimit=3&prop=pageimages|info&inprop=url"
+                f"&pithumbsize=800&format=json"
+            )
+            data = self._http_get_json(url, timeout=5)
+            pages = (data.get("query") or {}).get("pages") or {}
+            # Sort by search index so best match wins
+            for page in sorted(pages.values(), key=lambda x: x.get("index", 99)):
+                thumb = (page.get("thumbnail") or {}).get("source")
+                if thumb and not thumb.lower().endswith(".svg"):
+                    return {
+                        "status": "success", "has_photo": True,
+                        "thumbnail": thumb,
+                        "large": thumb,
+                        "photographer": page.get("title") or search_query,
+                        "source": "Wikipedia",
+                        "match_type": match_type,
+                        "link": page.get("fullurl") or thumb,
+                    }
+        except Exception:
+            pass
+        return None
+
+    def fetch_aircraft_photo(self, icao, reg="", type_code="", model="", category=""):
+        """
+        Multi-provider aircraft photo resolver (6 providers):
+          Tier 1 (Exact Airframe): Planespotters -> Airport-Data -> HexDB enrichment -> Wikimedia Commons (reg)
+          Tier 2 (Exact Model):    Wikipedia ICAO Type Map -> Wikipedia Dynamic Search -> Wikimedia Commons (model)
+          Tier 3 (Category):       Wikipedia Category Reference Photo (ensures virtually 100% coverage)
+        """
         icao_clean = (icao or "").lower().strip()
         reg_clean = (reg or "").strip().upper()
-        cache_key = f"{icao_clean}_{reg_clean}"
-        if not icao_clean and not reg_clean:
-            return {"has_photo": False}
+        type_clean = (type_code or "").strip().upper()
+        model_clean = (model or "").strip()
+        cat_clean = (category or "").strip().lower()
 
-        # Check in-memory cache
+        # Validate real 6-hex ICAO24 (exclude synthetic fr24_*, pb_*, etc.)
+        is_valid_hex = bool(re.fullmatch(r"[0-9a-f]{6}", icao_clean))
+        hex_arg = icao_clean if is_valid_hex else ""
+
+        if reg_clean in ("N/A", "NONE", "UNKNOWN", "---"):
+            reg_clean = ""
+        if type_clean in ("N/A", "NONE", "UNKNOWN", "---", "AIRCRAFT"):
+            type_clean = ""
+
+        cache_key = f"{icao_clean}|{reg_clean}|{type_clean}|{cat_clean}"
         if cache_key in self.photo_cache:
             return self.photo_cache[cache_key]
 
-        headers = {
-            "User-Agent": "SkyGuard-Flight-Tracker/1.0 (+aisorutech@gmail.com)"
-        }
+        # ---- TIER 1: Exact Airframe Photo (Planespotters + Airport-Data + HexDB + Wikimedia Reg) ----
+        res = self._fetch_planespotters(hex_arg, reg_clean)
+        if res:
+            self.photo_cache[cache_key] = res
+            return res
 
-        # 1. Try lookup by hex
-        if icao_clean:
-            url = f"https://api.planespotters.net/pub/photos/hex/{icao_clean}"
+        res = self._fetch_airport_data(hex_arg, reg_clean)
+        if res:
+            self.photo_cache[cache_key] = res
+            return res
+
+        # Enrich missing reg/type from HexDB.io if we have a real 6-hex ICAO
+        if hex_arg and (not reg_clean or not type_clean):
             try:
-                req = urllib.request.Request(url, headers=headers)
-                with urllib.request.urlopen(req, timeout=6, context=_SSL_CTX) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    photos = data.get("photos", [])
-                    if photos:
-                        p = photos[0]
-                        result = {
-                            "status": "success",
-                            "has_photo": True,
-                            "thumbnail": p.get("thumbnail", {}).get("src"),
-                            "large": p.get("thumbnail_large", {}).get("src"),
-                            "photographer": p.get("photographer", "Planespotters"),
-                            "link": p.get("link")
-                        }
-                        self.photo_cache[cache_key] = result
-                        return result
+                hdb = self._http_get_json(f"https://hexdb.io/api/v1/aircraft/{hex_arg}", timeout=4)
+                if isinstance(hdb, dict):
+                    if not reg_clean and hdb.get("Registration"):
+                        reg_clean = str(hdb["Registration"]).strip().upper()
+                    if not type_clean and hdb.get("ICAOTypeCode"):
+                        type_clean = str(hdb["ICAOTypeCode"]).strip().upper()
+                    if not model_clean and hdb.get("Type"):
+                        model_clean = str(hdb["Type"]).strip()
+                    if reg_clean:
+                        res = self._fetch_planespotters("", reg_clean) or self._fetch_airport_data("", reg_clean)
+                        if res:
+                            self.photo_cache[cache_key] = res
+                            return res
             except Exception:
                 pass
 
-        # 2. Try lookup by registration if available
-        if reg_clean:
-            url = f"https://api.planespotters.net/pub/photos/reg/{urllib.parse.quote(reg_clean)}"
-            try:
-                req = urllib.request.Request(url, headers=headers)
-                with urllib.request.urlopen(req, timeout=6, context=_SSL_CTX) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    photos = data.get("photos", [])
-                    if photos:
-                        p = photos[0]
-                        result = {
-                            "status": "success",
-                            "has_photo": True,
-                            "thumbnail": p.get("thumbnail", {}).get("src"),
-                            "large": p.get("thumbnail_large", {}).get("src"),
-                            "photographer": p.get("photographer", "Planespotters"),
-                            "link": p.get("link")
-                        }
-                        self.photo_cache[cache_key] = result
-                        return result
-            except Exception:
-                pass
+        # Wikimedia Commons exact registration lookup (great for TNI AU, Polri, regional carriers)
+        if reg_clean and len(reg_clean) >= 4:
+            res = self._fetch_wikimedia_commons(f'"{reg_clean}" aircraft', match_type="exact")
+            if res:
+                self.photo_cache[cache_key] = res
+                return res
+
+        # ---- TIER 2: Exact Aircraft Type / Model Reference Photo (cached per type_code) ----
+        if type_clean:
+            type_cache_key = f"__type__|{type_clean}"
+            if type_cache_key in self.photo_cache:
+                res = self.photo_cache[type_cache_key]
+                self.photo_cache[cache_key] = res
+                return res
+
+            wiki_title = self.ICAO_TYPE_WIKI_MAP.get(type_clean)
+            if wiki_title:
+                res = self._fetch_wikipedia_page_photo(wiki_title, match_type="model")
+                if res:
+                    self.photo_cache[type_cache_key] = res
+                    self.photo_cache[cache_key] = res
+                    return res
+
+        # Clean model name (strip parenthetical airline/military tags like "C700 (Military / Government)")
+        clean_model = re.sub(r"\s*\([^)]*\)", "", model_clean).strip()
+        if clean_model and clean_model.lower() not in ("aircraft", "military", "commercial", "unknown", "n/a"):
+            model_cache_key = f"__model__|{clean_model.lower()}"
+            if model_cache_key in self.photo_cache:
+                res = self.photo_cache[model_cache_key]
+                self.photo_cache[cache_key] = res
+                return res
+
+            res = (
+                self._fetch_wikipedia_search_photo(clean_model, match_type="model")
+                or self._fetch_wikimedia_commons(f"{clean_model} aircraft", match_type="model")
+            )
+            if res:
+                self.photo_cache[model_cache_key] = res
+                self.photo_cache[cache_key] = res
+                return res
+
+        if type_clean:
+            res = (
+                self._fetch_wikipedia_search_photo(type_clean, match_type="model")
+                or self._fetch_wikimedia_commons(f"{type_clean} aircraft", match_type="model")
+            )
+            if res:
+                self.photo_cache[f"__type__|{type_clean}"] = res
+                self.photo_cache[cache_key] = res
+                return res
+
+        # ---- TIER 3: Category Reference Photo (ensures no aircraft is left without a photo) ----
+        cat_title = self.CATEGORY_WIKI_MAP.get(cat_clean) or "Airbus A320 family"
+        cat_cache_key = f"__cat__|{cat_title}"
+        if cat_cache_key in self.photo_cache:
+            res = self.photo_cache[cat_cache_key]
+            self.photo_cache[cache_key] = res
+            return res
+
+        res = self._fetch_wikipedia_page_photo(cat_title, match_type="category")
+        if res:
+            self.photo_cache[cat_cache_key] = res
+            self.photo_cache[cache_key] = res
+            return res
 
         result = {"status": "success", "has_photo": False}
         self.photo_cache[cache_key] = result
@@ -2887,7 +3238,10 @@ class MilitaryRadarHandler(SimpleHTTPRequestHandler):
             icao = path.split("/api/aircraft-photo/")[-1]
             query_params = urllib.parse.parse_qs(parsed.query)
             reg = query_params.get("reg", [""])[0]
-            photo = flight_service.fetch_aircraft_photo(icao, reg)
+            type_code = query_params.get("type", [""])[0]
+            model = query_params.get("model", [""])[0]
+            category = query_params.get("cat", [""])[0]
+            photo = flight_service.fetch_aircraft_photo(icao, reg, type_code, model, category)
             self._send_json(photo)
             return
 
