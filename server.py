@@ -41,12 +41,12 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 
 PORT = 8080
 
-# Indonesia Outer Radar Perimeter Box (matches frontend INDONESIA_OUTER_BOX)
-# Only aircraft inside this box are fetched, processed, stored, or alerted.
-INDONESIA_BOX_SOUTH = -15.0
-INDONESIA_BOX_NORTH = 9.0
-INDONESIA_BOX_WEST = 89.0
-INDONESIA_BOX_EAST = 144.0
+# Indonesia FIR Tight Bounding Box (FIR Jakarta WIIF + FIR Ujung Pandang WAAF)
+# Only aircraft strictly inside FIR Indonesia boundaries are fetched, processed, stored, or alerted.
+INDONESIA_BOX_SOUTH = -12.05
+INDONESIA_BOX_NORTH = 6.05
+INDONESIA_BOX_WEST = 91.95
+INDONESIA_BOX_EAST = 141.05
 
 def is_inside_indonesia_box(lat, lon):
     """Return True if (lat, lon) lies inside the Indonesia Outer Radar Box."""
@@ -975,6 +975,9 @@ class MilitaryFlightService:
             lat = s[6]
             if not is_inside_indonesia_box(lat, lon):
                 continue
+            in_fir_indo, fir_name = self.fir_checker.check_point(lat, lon)
+            if not in_fir_indo:
+                continue
             baro_alt = s[7]
             on_ground = bool(s[8])
             velocity = s[9]
@@ -1007,9 +1010,6 @@ class MilitaryFlightService:
             alt_ft = int(baro_alt * 3.28084) if baro_alt is not None else None
             speed_kts = int(velocity * 1.94384) if velocity is not None else None
             vert_rate_fpm = int(vert_rate * 196.85) if vert_rate is not None else None
-
-            # Check FIR Indonesia boundary
-            in_fir_indo, fir_name = self.fir_checker.check_point(lat, lon)
 
             # Comprehensive Flight Anomalies & Emergency Detection
             detections, max_severity, is_emergency, emergency_type = detect_flight_anomalies(
@@ -1636,6 +1636,8 @@ class MilitaryFlightService:
             origin_default, dest_default = "Commercial Route", "En Route"
 
         in_fir_indo, fir_name = self.fir_checker.check_point(lat, lon)
+        if not in_fir_indo:
+            return None
 
         detections, max_severity, is_emergency, emergency_type = detect_flight_anomalies(
             squawk=squawk,
@@ -1825,6 +1827,9 @@ class MilitaryFlightService:
                 continue
             if not is_inside_indonesia_box(lat, lon):
                 continue
+            in_fir_indo, fir_name = self.fir_checker.check_point(lat, lon)
+            if not in_fir_indo:
+                continue
 
             cs = str(item.get("callsign") or item.get("flight_number") or "").strip().upper()
             reg = str(item.get("registration") or "").strip().upper()
@@ -1907,7 +1912,6 @@ class MilitaryFlightService:
                 else:
                     sg_cat = "airline"
 
-            in_fir_indo, fir_name = self.fir_checker.check_point(lat, lon)
             country = str(item.get("military_country") or "").strip() or ("Indonesia" if reg.startswith("PK-") or in_fir_indo else "International")
             detections, max_sev, is_emg, emg_type = detect_flight_anomalies(
                 squawk=squawk, vert_rate_fpm=vrate, speed_kts=spd_kts, alt_ft=alt_ft,
