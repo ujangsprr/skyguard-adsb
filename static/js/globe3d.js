@@ -144,9 +144,8 @@
         } catch (e) {}
       });
       const specials = [
-        // RadarBox signature: selected tracked aircraft turns vivid red with white crisp stroke
-        [`sg-${cat}-sel`, "#ef4444", "#ffffff", false, true],
-        [`sg-${cat}-crit`, "#dc2626", "#ffffff", false, true]
+        [`sg-${cat}-sel`, "#ffe066", "#18181b", true, false],
+        [`sg-${cat}-crit`, "#ef4444", "#ffffff", false, true]
       ];
       specials.forEach(([name, fill, stroke, isSel, isCrit]) => {
         try {

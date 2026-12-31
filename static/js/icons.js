@@ -178,10 +178,9 @@ const AircraftIcons = (() => {
 
     let color;
     if (hasCritical) {
-      color = "#dc2626";
-    } else if (isSelected) {
-      // AirNav RadarBox signature: selected tracked aircraft highlights in vivid red
       color = "#ef4444";
+    } else if (isSelected) {
+      color = "#ffe066";
     } else {
       color = getAltitudeColor(flight.alt_ft, flight.on_ground);
     }
