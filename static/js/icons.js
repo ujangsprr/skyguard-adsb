@@ -52,17 +52,18 @@ const AircraftIcons = (() => {
   };
 
   /**
-   * Altitude-based Yellow -> Gold -> Amber -> Orange gradient
-   * Low altitude = bright yellow (#fef08a), high altitude = deep orange (#ea580c)
+   * AirNav RadarBox Signature Aviation Palette:
+   * High-contrast RadarBox Gold/Yellow (#FFE94D -> #FFD21E -> #FFB300 -> #FF8C00 -> #F96302)
+   * with crisp dark outline; Selected aircraft turns signature RadarBox Red (#EF4444).
    */
   function getAltitudeColor(altFt, onGround) {
-    if (onGround) return "#a8a29e";
-    if (altFt === null || altFt === undefined) return "#facc15";
-    if (altFt < 5000)  return "#fef08a"; // bright pale yellow (< 5,000 ft)
-    if (altFt < 15000) return "#facc15"; // vivid yellow (5k - 15k ft)
-    if (altFt < 25000) return "#f59e0b"; // warm amber (15k - 25k ft)
-    if (altFt < 35000) return "#f97316"; // vivid orange (25k - 35k ft)
-    return "#ea580c";                    // deep orange (> 35,000 ft)
+    if (onGround) return "#94a3b8";
+    if (altFt === null || altFt === undefined) return "#ffd21e";
+    if (altFt < 5000)  return "#ffe94d"; // RadarBox bright lemon-gold (< 5,000 ft)
+    if (altFt < 15000) return "#ffd21e"; // RadarBox classic gold (5k - 15k ft)
+    if (altFt < 25000) return "#ffb300"; // Aviation amber-gold (15k - 25k ft)
+    if (altFt < 35000) return "#ff8c00"; // Deep amber-orange (25k - 35k ft)
+    return "#f96302";                    // Rich sunset orange (> 35,000 ft)
   }
 
   /**
@@ -177,9 +178,10 @@ const AircraftIcons = (() => {
 
     let color;
     if (hasCritical) {
-      color = "#ef4444";
+      color = "#dc2626";
     } else if (isSelected) {
-      color = "#fde047";
+      // AirNav RadarBox signature: selected tracked aircraft highlights in vivid red
+      color = "#ef4444";
     } else {
       color = getAltitudeColor(flight.alt_ft, flight.on_ground);
     }

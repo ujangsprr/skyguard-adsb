@@ -1962,10 +1962,11 @@ body {
 }
 
 .radar-marker-container.is-selected .marker-callsign-badge {
-  border-color: #facc15 !important;
-  background: rgba(15, 23, 42, 0.98) !important;
-  color: #fef08a !important;
+  border-color: #ef4444 !important;
+  background: #dc2626 !important;
+  color: #ffffff !important;
   opacity: 1 !important;
+  box-shadow: 0 2px 10px rgba(239, 68, 68, 0.55);
 }
 
 .plane-airline-logo {
@@ -2004,8 +2005,8 @@ body {
 }
 
 :root[data-theme="light"] .radar-marker-container.is-selected .marker-callsign-badge {
-  background: #0f172a !important;
-  border-color: #0284c7 !important;
+  background: #dc2626 !important;
+  border-color: #b91c1c !important;
   color: #ffffff !important;
 }
 

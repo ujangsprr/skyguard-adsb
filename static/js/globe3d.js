@@ -108,23 +108,24 @@
     return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
   }
 
+  // AirNav RadarBox Signature Gold -> Amber -> Orange altitude bands + Red selected target
   const ALT_BANDS = [
-    ["gnd", "#a8a29e"],
-    ["a1",  "#fef08a"], // < 5,000 ft (bright yellow)
-    ["a2",  "#facc15"], // 5k - 15k ft (vivid yellow)
-    ["a3",  "#f59e0b"], // 15k - 25k ft (amber)
-    ["a4",  "#f97316"], // 25k - 35k ft (orange)
-    ["a5",  "#ea580c"]  // > 35,000 ft (deep orange)
+    ["gnd", "#94a3b8"],
+    ["a1",  "#ffe94d"], // < 5,000 ft (RadarBox lemon-gold)
+    ["a2",  "#ffd21e"], // 5k - 15k ft (RadarBox classic gold)
+    ["a3",  "#ffb300"], // 15k - 25k ft (aviation amber)
+    ["a4",  "#ff8c00"], // 25k - 35k ft (deep amber-orange)
+    ["a5",  "#f96302"]  // > 35,000 ft (rich sunset orange)
   ];
 
   function getAltBand(altFt, onGround) {
-    if (onGround) return ["gnd", "#a8a29e"];
-    if (altFt == null) return ["a2", "#facc15"];
-    if (altFt < 5000)  return ["a1", "#fef08a"];
-    if (altFt < 15000) return ["a2", "#facc15"];
-    if (altFt < 25000) return ["a3", "#f59e0b"];
-    if (altFt < 35000) return ["a4", "#f97316"];
-    return ["a5", "#ea580c"];
+    if (onGround) return ["gnd", "#94a3b8"];
+    if (altFt == null) return ["a2", "#ffd21e"];
+    if (altFt < 5000)  return ["a1", "#ffe94d"];
+    if (altFt < 15000) return ["a2", "#ffd21e"];
+    if (altFt < 25000) return ["a3", "#ffb300"];
+    if (altFt < 35000) return ["a4", "#ff8c00"];
+    return ["a5", "#f96302"];
   }
 
   function registerAll2DIcons() {
@@ -138,13 +139,14 @@
         const name = `sg-${cat}-${band}`;
         try {
           if (!globeMap.hasImage(name)) {
-            globeMap.addImage(name, makeSvgPathIconCanvas(svgPath, fillCol, "#1c1917", false, false), { pixelRatio: 2 });
+            globeMap.addImage(name, makeSvgPathIconCanvas(svgPath, fillCol, "#18181b", false, false), { pixelRatio: 2 });
           }
         } catch (e) {}
       });
       const specials = [
-        [`sg-${cat}-sel`, "#fde047", "#1c1917", true, false],
-        [`sg-${cat}-crit`, "#ef4444", "#ffffff", false, true]
+        // RadarBox signature: selected tracked aircraft turns vivid red with white crisp stroke
+        [`sg-${cat}-sel`, "#ef4444", "#ffffff", false, true],
+        [`sg-${cat}-crit`, "#dc2626", "#ffffff", false, true]
       ];
       specials.forEach(([name, fill, stroke, isSel, isCrit]) => {
         try {
