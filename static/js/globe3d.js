@@ -531,23 +531,35 @@
           "icon-pitch-alignment": "map",
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
+          "symbol-sort-key": ["get", "sortKey"]
+        }
+      });
+    }
+
+    // Separate optional callsign label layer so aircraft icons NEVER depend on external font glyphs
+    if (!globeMap.getLayer("flights-label-layer")) {
+      globeMap.addLayer({
+        id: "flights-label-layer",
+        type: "symbol",
+        source: "flights-source",
+        layout: {
           "text-field": ["get", "callsign"],
-          "text-font": ["Open Sans Semibold"],
+          "text-font": ["Open Sans Regular"],
           "text-size": [
             "interpolate", ["linear"], ["zoom"],
-            1.5, 8,
-            4, 9.5,
-            7, 11
+            1.5, 8.5,
+            4, 10,
+            7, 11.5
           ],
-          "text-offset": [0, 1.45],
+          "text-offset": [0, 1.55],
           "text-anchor": "top",
-          "text-optional": true,
+          "text-allow-overlap": false,
           "symbol-sort-key": ["get", "sortKey"]
         },
         paint: {
           "text-color": "#f8fafc",
           "text-halo-color": "#020617",
-          "text-halo-width": 1.4
+          "text-halo-width": 1.3
         }
       });
     }
