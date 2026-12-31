@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+data/api_keys.json
+data/flights.db
+data/flights.db-shm
+data/flights.db-wal
+data/logos/
+.env

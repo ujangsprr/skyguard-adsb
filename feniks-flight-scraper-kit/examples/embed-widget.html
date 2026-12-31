@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contoh Integrasi Web Lain — Feniks Flight API</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0a0a0c;
+      color: #ededef;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    .sub { color: #8b8b94; font-size: 13px; margin-bottom: 16px; }
+    .bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      margin-bottom: 14px; padding: 10px;
+      background: #111114; border: 1px solid #222228; border-radius: 6px;
+    }
+    input, select, button {
+      height: 32px; background: #0a0a0c; color: #ededef;
+      border: 1px solid #222228; border-radius: 4px; padding: 0 10px; font-size: 12px;
+    }
+    button {
+      background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.45);
+      color: #f59e0b; font-weight: 600; cursor: pointer;
+    }
+    .stats { font-family: monospace; font-size: 12px; color: #8b8b94; margin-left: auto; }
+    table {
+      width: 100%; border-collapse: collapse; font-size: 12px;
+      background: #111114; border: 1px solid #222228;
+    }
+    th, td {
+      padding: 8px 10px; text-align: left; border-bottom: 1px solid #1c1c21;
+      font-variant-numeric: tabular-nums;
+    }
+    th { background: #0a0a0c; color: #8b8b94; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .mono { font-family: monospace; }
+    .tag { padding: 2px 6px; border-radius: 3px; font-size: 10px; font-family: monospace; }
+    .tag-mil { background: rgba(220,38,38,.16); color: #f87171; border: 1px solid rgba(220,38,38,.4); }
+    .tag-for { background: rgba(234,88,12,.16); color: #fb923c; border: 1px solid rgba(234,88,12,.45); }
+    .embed-box { margin-top: 24px; }
+    iframe { width: 100%; height: 520px; border: 1px solid #222228; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Contoh Import Data Otomatis dari Feniks Flight Radar</h1>
+    <div class="sub">Ubah alamat API di bawah ini ke URL server Feniks Anda (mis. <code>http://localhost:8000</code> atau <code>http://10.1.31.169:8000</code>).</div>
+
+    <div class="bar">
+      <input id="api-url" type="text" value="http://127.0.0.1:8000" style="width:240px" />
+      <select id="cat-select">
+        <option value="all">Semua Kategori</option>
+        <option value="military">Militer (Semua)</option>
+        <option value="military_foreign">Militer Asing</option>
+        <option value="small">Pesawat Kecil / Perintis</option>
+        <option value="commercial">Komersial</option>
+      </select>
+      <input id="search-q" type="text" placeholder="Cari maskapai / rute..." />
+      <button id="btn-load">Muat Sekarang</button>
+      <span id="status-txt" class="stats">Menunggu...</span>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Callsign</th>
+          <th>Maskapai / Operator</th>
+          <th>Tipe &amp; Kapasitas</th>
+          <th>Rute</th>
+          <th>Altitude</th>
+          <th>Speed</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr><td colspan="7" style="color:#8b8b94">Memuat data...</td></tr>
+      </tbody>
+    </table>
+
+    <div class="embed-box">
+      <h2 style="font-size:14px;margin-bottom:8px;">Atau Embed Peta Radar Utuh via &lt;iframe&gt;</h2>
+      <iframe id="radar-iframe" src="http://127.0.0.1:8000" title="Feniks Flight Radar"></iframe>
+    </div>
+  </div>
+
+  <script>
+    const apiInput = document.getElementById("api-url");
+    const catSelect = document.getElementById("cat-select");
+    const searchInput = document.getElementById("search-q");
+    const statusTxt = document.getElementById("status-txt");
+    const tbody = document.getElementById("tbody");
+    const iframe = document.getElementById("radar-iframe");
+
+    async function fetchLiveFlights() {
+      const base = apiInput.value.replace(/\/+$/, "");
+      const params = new URLSearchParams();
+      if (catSelect.value !== "all") params.set("category", catSelect.value);
+      if (searchInput.value.trim()) params.set("search", searchInput.value.trim());
+
+      try {
+        const res = await fetch(`${base}/api/flights?${params.toString()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        statusTxt.textContent = `${data.total} pesawat · Update ${new Date(data.updated_at).toLocaleTimeString("id-ID")}`;
+        const rows = (data.flights || []).slice(0, 30);
+
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="7" style="color:#8b8b94">Tidak ada penerbangan cocok.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = rows.map(f => {
+          const badge = f.is_foreign_military
+            ? `<span class="tag tag-for">ASING · ${f.military_country || "Militer"}</span>`
+            : f.is_military
+            ? `<span class="tag tag-mil">MILITER RI</span>`
+            : f.on_ground ? "Di Darat" : "Di Udara";
+          return `
+            <tr>
+              <td class="mono"><strong>${f.callsign}</strong></td>
+              <td>${f.airline}</td>
+              <td class="mono">${f.aircraft_type} <span style="color:#8b8b94">${f.seat_capacity || ""}</span></td>
+              <td class="mono">${f.origin} → ${f.destination}</td>
+              <td class="mono">${Number(f.altitude).toLocaleString("id-ID")} ft</td>
+              <td class="mono">${f.speed} kt</td>
+              <td>${badge}</td>
+            </tr>
+          `;
+        }).join("");
+      } catch (err) {
+        statusTxt.textContent = `Gagal: ${err.message}`;
+      }
+    }
+
+    document.getElementById("btn-load").addEventListener("click", () => {
+      iframe.src = apiInput.value.replace(/\/+$/, "");
+      fetchLiveFlights();
+    });
+    catSelect.addEventListener("change", fetchLiveFlights);
+    searchInput.addEventListener("input", fetchLiveFlights);
+
+    fetchLiveFlights();
+    setInterval(fetchLiveFlights, 10000);
+  </script>
+</body>
+</html>

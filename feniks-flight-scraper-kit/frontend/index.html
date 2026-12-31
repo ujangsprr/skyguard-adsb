@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feniks Flight Radar — Pemantau Penerbangan Real-Time</title>
+
+  <!-- Fonts: Plus Jakarta Sans + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="ops-viewport">
+    <!-- Full-Bleed 100% Viewport Map -->
+    <main class="map-wrapper">
+      <div id="map" class="map-canvas"></div>
+    </main>
+
+    <!-- Collapsed Sidebar Trigger (visible when sidebar is collapsed or on mobile) -->
+    <button id="btn-open-sidebar" class="ops-reopen-btn hidden" title="Buka Panel Inspektor" aria-label="Buka Panel Inspektor">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6">
+        <path d="M2 4h12M2 8h12M2 12h12"/>
+      </svg>
+      <span>FENIKS OPS</span>
+      <span id="mobile-badge" class="mono-num reopen-count">0</span>
+    </button>
+
+    <!-- Floating Collapsible Inspector Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Panel Kontrol & Inspektor Penerbangan">
+      <!-- Compact Operational Header -->
+      <header class="sidebar-header">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+              <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>FENIKS FLIGHT RADAR</h1>
+            <span class="brand-sub">IDN AIRSPACE OPS • FIR WIIF / WAAF</span>
+          </div>
+        </div>
+        <button id="btn-close-sidebar" class="icon-btn" title="Sembunyikan Panel" aria-label="Sembunyikan Panel">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M10 3L5 8l5 5"/>
+          </svg>
+        </button>
+      </header>
+
+      <!-- Live Feed Status Strip -->
+      <section class="status-bar">
+        <div class="live-indicator" id="live-pill" title="Status Feed Radar Real-Time">
+          <span class="live-dot" id="pulse-dot"></span>
+          <span id="live-label" class="live-text">LIVE FEED</span>
+        </div>
+        <div class="status-actions">
+          <button id="btn-toggle-poll" class="ops-btn" title="Jeda / Lanjutkan Polling Otomatis">
+            <span id="poll-btn-text">Jeda</span>
+          </button>
+          <button id="btn-refresh" class="ops-btn accent" title="Muat Ulang Data Sekarang">
+            Refresh
+          </button>
+        </div>
+      </section>
+
+      <!-- Warning Banner -->
+      <div id="warning-banner" class="warning-banner hidden" role="alert"></div>
+
+      <!-- Primary Operational Tabs -->
+      <nav class="sidebar-tabs" role="tablist" aria-label="Mode Pemantauan">
+        <button type="button" class="nav-tab active" data-tab="live" role="tab" aria-selected="true">
+          LIVE RADAR
+        </button>
+        <button type="button" class="nav-tab" data-tab="military-today" role="tab" aria-selected="false">
+          MILITER HARI INI <span class="tab-badge mono-num" id="tab-mil-today-count">0</span>
+        </button>
+      </nav>
+
+      <!-- TAB 1: LIVE RADAR VIEW -->
+      <div id="tab-view-live" class="tab-view">
+        <!-- Dense Hairline-Divided Telemetry KPI Bar -->
+        <section class="kpi-strip" aria-label="Ringkasan Penerbangan">
+          <div class="kpi-cell">
+            <span class="kpi-label">TOTAL</span>
+            <strong class="kpi-val mono-num" id="stat-total">—</strong>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">UDARA</span>
+            <strong class="kpi-val mono-num accent-text" id="stat-airborne">—</strong>
+          </div>
+          <button type="button" class="kpi-cell clickable" id="stat-military-card" title="Filter seluruh pesawat Militer">
+            <span class="kpi-label">MILITER</span>
+            <strong class="kpi-val mono-num mil-ri-text" id="stat-military">—</strong>
+          </button>
+          <button type="button" class="kpi-cell clickable foreign-card" id="stat-foreign-mil-card" title="Filter pesawat Militer Asing">
+            <span class="kpi-label">MIL. ASING</span>
+            <strong class="kpi-val mono-num mil-for-text" id="stat-foreign-mil">—</strong>
+          </button>
+        </section>
+
+        <!-- Compact Controls & Filters -->
+        <section class="controls-section">
+          <div class="search-box">
+            <svg class="search-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="7" cy="7" r="5"></circle>
+              <path d="M11 11l3.5 3.5"></path>
+            </svg>
+            <input
+              type="text"
+              id="search-input"
+              placeholder="Filter callsign, reg, maskapai, rute (CGK, GA)..."
+              autocomplete="off"
+            />
+            <button id="btn-clear-search" class="clear-btn hidden" title="Hapus pencarian" aria-label="Hapus pencarian">✕</button>
+          </div>
+
+          <div class="category-chips" role="group" aria-label="Kategori Pesawat">
+            <button class="cat-chip active" data-category="all">Semua</button>
+            <button class="cat-chip military" data-category="military">Militer <span class="mono-num" id="cat-mil-count">0</span></button>
+            <button class="cat-chip military-foreign" data-category="military_foreign">Asing <span class="mono-num" id="cat-for-mil-count">0</span></button>
+            <button class="cat-chip" data-category="small">Perintis</button>
+            <button class="cat-chip" data-category="helicopter">Heli</button>
+            <button class="cat-chip" data-category="commercial">Komersial</button>
+          </div>
+
+          <div class="filter-row">
+            <div class="segmented" role="group" aria-label="Status Penerbangan">
+              <button class="seg-btn active" data-status="all">Semua</button>
+              <button class="seg-btn" data-status="airborne">Udara</button>
+              <button class="seg-btn" data-status="ground">Darat</button>
+            </div>
+
+            <select id="sort-select" class="ops-select" title="Urutkan Daftar">
+              <option value="altitude_desc">ALT ↓</option>
+              <option value="speed_desc">SPD ↓</option>
+              <option value="callsign_asc">ID A–Z</option>
+              <option value="airline_asc">OPR A–Z</option>
+            </select>
+          </div>
+
+          <div class="filter-row">
+            <select id="airline-select" class="ops-select full" title="Filter Operator / Maskapai">
+              <option value="">Semua Operator</option>
+            </select>
+          </div>
+
+          <label class="sync-toggle">
+            <input type="checkbox" id="sync-map-filter" checked />
+            <span>Sinkronkan filter ke peta</span>
+          </label>
+        </section>
+
+        <!-- Table Column Header -->
+        <div class="table-head">
+          <span>CALLSIGN / OPR</span>
+          <span class="th-right">RUTE • ALT • SPD</span>
+        </div>
+
+        <!-- Flight Count Bar -->
+        <div class="list-subbar">
+          <span id="filtered-count" class="mono-num">Memuat...</span>
+          <span id="last-updated" class="mono-num">—</span>
+        </div>
+
+        <!-- Dense Tabular Flight List -->
+        <div id="flight-list" class="flight-list" role="list">
+          <div class="empty-state">
+            <div class="spinner"></div>
+            <p>Menghubungkan ke feed radar...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: TODAY'S MILITARY LOG VIEW -->
+      <div id="tab-view-military-today" class="tab-view hidden">
+        <section class="kpi-strip" aria-label="Ringkasan Militer Hari Ini">
+          <div class="kpi-cell">
+            <span class="kpi-label">TOTAL</span>
+            <strong class="kpi-val mono-num" id="mil-today-total">0</strong>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">MIL. RI</span>
+            <strong class="kpi-val mono-num mil-ri-text" id="mil-today-domestic">0</strong>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">ASING</span>
+            <strong class="kpi-val mono-num mil-for-text" id="mil-today-foreign">0</strong>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">LIVE</span>
+            <strong class="kpi-val mono-num live-text-val" id="mil-today-live">0</strong>
+          </div>
+        </section>
+
+        <section class="controls-section">
+          <div class="segmented" role="group" aria-label="Filter Asal Militer">
+            <button type="button" class="seg-btn mil-origin-btn active" data-mil-origin="all">Semua</button>
+            <button type="button" class="seg-btn mil-origin-btn" data-mil-origin="foreign">Militer Asing</button>
+            <button type="button" class="seg-btn mil-origin-btn" data-mil-origin="domestic">Militer RI</button>
+          </div>
+          <div class="mil-today-meta">
+            <span id="mil-today-date" class="mono-num">—</span>
+            <button type="button" id="btn-refresh-mil-today" class="link-btn">Muat Ulang</button>
+          </div>
+        </section>
+
+        <div class="table-head">
+          <span>UNIT / OPERATOR</span>
+          <span class="th-right">WAKTU • MAX ALT</span>
+        </div>
+
+        <div id="mil-today-list" class="flight-list" role="list">
+          <div class="empty-state">
+            <div class="spinner"></div>
+            <p>Memuat log militer hari ini...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Operational Footer -->
+      <footer class="sidebar-footer">
+        <span id="cache-badge" class="mono-num">CACHE —</span>
+        <span id="db-stats-badge" class="mono-num" title="Database rute pesawat SQLite (data/flights.db)">DB —</span>
+      </footer>
+    </aside>
+
+    <!-- Floating Top-Right Sector & Layer Toolbar -->
+    <div class="map-toolbar">
+      <div class="toolbar-group" aria-label="Fokus Sektor">
+        <button class="map-chip active" data-focus="indonesia" title="Seluruh Wilayah Indonesia">IDN</button>
+        <button class="map-chip" data-focus="papua" title="Sektor Papua / Jayapura (-3.11, 140.14)">Papua</button>
+        <button class="map-chip" data-focus="jakarta" title="Sektor Jakarta / CGK">Jakarta</button>
+        <button class="map-chip" data-focus="bali" title="Sektor Bali / DPS">Bali</button>
+        <button class="map-chip" data-focus="surabaya" title="Sektor Surabaya / SUB">Surabaya</button>
+        <button class="map-chip" data-focus="makassar" title="Sektor Makassar / UPG">Makassar</button>
+      </div>
+
+      <div class="toolbar-group" aria-label="Kontrol Layer">
+        <button id="btn-layer-menu" class="map-chip active" title="Pengaturan Layer Bandara & FIR">
+          Layer Peta ▾
+        </button>
+        <button id="btn-toggle-fir" class="map-chip active" title="Tampilkan / Sembunyikan Batas FIR Indonesia (WIIF & WAAF)">
+          FIR
+        </button>
+        <button id="btn-tile-mode" class="map-chip" title="Ganti Basemap (Gelap / OSM)">
+          Map: Gelap
+        </button>
+        <button id="btn-toggle-bbox" class="map-chip active" title="Tampilkan / Sembunyikan Garis Batas BBox">
+          BBox
+        </button>
+      </div>
+
+      <!-- Floating Airport & Airspace Layer Popover -->
+      <div id="layer-menu-panel" class="layer-panel hidden" role="dialog" aria-label="Pilihan Layer Peta">
+        <div class="layer-panel-header">
+          <span>RUANG UDARA (FIR INDONESIA)</span>
+          <span class="layer-tag-mini">AIRAC 2024+</span>
+        </div>
+        <div class="layer-options" style="margin-bottom:10px;">
+          <label class="layer-option">
+            <input type="checkbox" id="layer-fir-wiif" checked />
+            <span class="layer-swatch fir-wiif-dot"></span>
+            <span class="layer-text">WIIF · Jakarta FIR</span>
+            <span class="layer-count mono-num">BARAT</span>
+          </label>
+          <label class="layer-option">
+            <input type="checkbox" id="layer-fir-waaf" checked />
+            <span class="layer-swatch fir-waaf-dot"></span>
+            <span class="layer-text">WAAF · Ujung Pandang FIR</span>
+            <span class="layer-count mono-num">TIMUR</span>
+          </label>
+        </div>
+
+        <div class="layer-panel-header">
+          <span>BANDARA INDONESIA</span>
+          <button type="button" id="btn-airports-toggle-all" class="link-btn">Matikan</button>
+        </div>
+        <div class="layer-options">
+          <label class="layer-option">
+            <input type="checkbox" id="layer-airport-large" checked />
+            <span class="layer-swatch airport-large-dot"></span>
+            <span class="layer-text">Bandara Besar</span>
+            <span class="layer-count mono-num" id="count-airport-large">0</span>
+          </label>
+          <label class="layer-option">
+            <input type="checkbox" id="layer-airport-medium" />
+            <span class="layer-swatch airport-medium-dot"></span>
+            <span class="layer-text">Bandara Menengah</span>
+            <span class="layer-count mono-num" id="count-airport-medium">0</span>
+          </label>
+          <label class="layer-option">
+            <input type="checkbox" id="layer-airport-small" />
+            <span class="layer-swatch airport-small-dot"></span>
+            <span class="layer-text">Bandara Kecil / Perintis</span>
+            <span class="layer-count mono-num" id="count-airport-small">0</span>
+          </label>
+          <label class="layer-option">
+            <input type="checkbox" id="layer-airport-heliport" />
+            <span class="layer-swatch airport-heli-dot"></span>
+            <span class="layer-text">Helipad / Heliport</span>
+            <span class="layer-count mono-num" id="count-airport-heliport">0</span>
+          </label>
+        </div>
+        <div class="layer-hint">
+          WIIF mencakup penyesuaian FIR Kepri &amp; Natuna terbaru. Zoom ke <strong>Papua</strong> untuk melihat 301 landasan perintis.
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Floating Operational Legend -->
+    <div class="map-legend" aria-label="Legenda Radar">
+      <div class="legend-items">
+        <span><i style="background:#F59E0B"></i> Udara</span>
+        <span><i style="background:#DC2626"></i> Militer RI</span>
+        <span><i style="background:#EA580C"></i> Militer Asing</span>
+        <span><i style="background:#71717A"></i> Darat</span>
+        <span><b class="legend-dash"></b> Estimasi</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
